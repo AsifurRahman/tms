@@ -59,6 +59,11 @@ public class TicketRepository {
 				.param("ticketNo", ticketNo).query((rs, n) -> map(rs)).optional();
 	}
 
+	public UUID allocationId(UUID ticketId) {
+		return jdbc.sql("select allocation_id from ticket where id = :id and tenant_id = :tenantId")
+				.param("id", ticketId).param("tenantId", TenantContext.required()).query(UUID.class).single();
+	}
+
 	private static Ticket map(java.sql.ResultSet rs) throws java.sql.SQLException {
 		return new Ticket(rs.getObject("id", UUID.class), rs.getString("ticket_no"),
 				rs.getObject("trip_id", UUID.class), rs.getString("seat_no"), rs.getInt("from_seq"),

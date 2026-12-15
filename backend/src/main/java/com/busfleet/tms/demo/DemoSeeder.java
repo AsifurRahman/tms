@@ -24,7 +24,7 @@ public class DemoSeeder {
 	static final ZoneId DHAKA = ZoneId.of("Asia/Dhaka");
 
 	/** Every tenant-owned table, children first. Later tasks add their tables here (sms_log, ticket...). */
-	static final List<String> DELETE_ORDER = List.of("sms_log", "ticket", "ticket_sequence", "audit_log", "seat_allocation", "counter_quota", "trip", "fare", "route_stop", "route", "bus", "seat",
+	static final List<String> DELETE_ORDER = List.of("refund", "cancellation_policy", "sms_log", "ticket", "ticket_sequence", "audit_log", "seat_allocation", "counter_quota", "trip", "fare", "route_stop", "route", "bus", "seat",
 			"seat_layout", "staff", "refresh_token", "app_user", "counter");
 
 	private final JdbcClient jdbc;
@@ -81,6 +81,7 @@ public class DemoSeeder {
 		insertTenant(t, "Demo Paribahan", "DP");
 		UUID dhaka = id(t, "counter-dhaka");
 		UUID cumilla = id(t, "counter-cumilla");
+		insertPolicyBands(t);
 		insertCounter(t, dhaka, "Dhaka (Sayedabad)", "Dhaka");
 		insertCounter(t, cumilla, "Cumilla", "Cumilla");
 
@@ -136,6 +137,7 @@ public class DemoSeeder {
 	private void seedTestTenant(Instant now) {
 		UUID t = TEST_TENANT;
 		insertTenant(t, "Test Paribahan", "TP");
+		insertPolicyBands(t);
 		UUID counter = id(t, "counter");
 		insertCounter(t, counter, "Test Counter", "Gabtoli");
 		insertUser(t, "counterman", "Test Counterman", "01800000001", encoder.encode(PASSWORD), "COUNTERMAN",
@@ -168,6 +170,18 @@ public class DemoSeeder {
 		jdbc.sql("insert into tenant(id, name, ticket_prefix, is_demo) values (:id, :name, :prefix, true)")
 				.param("id", t).param("name", name).param("prefix", prefix).update();
 		jdbc.sql("insert into ticket_sequence(tenant_id, next_value) values (:id, 1)").param("id", t).update();
+	}
+
+	/** Refund bands: 24h or more 90%, 2h to 24h 50%, under 2h nothing. */
+	private void insertPolicyBands(UUID t) {
+		Integer[][] bands = { { 1440, null, 90 }, { 120, 1440, 50 }, { 0, 120, 0 } };
+		for (Integer[] b : bands) {
+			jdbc.sql("""
+					insert into cancellation_policy(id, tenant_id, min_minutes_before, max_minutes_before, refund_percent)
+					values (:id, :t, :min, :max, :percent)""")
+					.param("id", UUID.randomUUID()).param("t", t).param("min", b[0])
+					.param("max", b[1], java.sql.Types.INTEGER).param("percent", b[2]).update();
+		}
 	}
 
 	private void insertCounter(UUID t, UUID id, String name, String stopName) {

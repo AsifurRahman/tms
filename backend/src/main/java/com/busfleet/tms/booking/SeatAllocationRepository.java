@@ -69,6 +69,15 @@ public class SeatAllocationRepository {
 				.update() == 1;
 	}
 
+	/** Cancels a SOLD allocation in one conditional UPDATE; false if it was no longer SOLD (concurrent cancel). */
+	public boolean markSoldAsCancelled(UUID id) {
+		return jdbc.sql("""
+				update seat_allocation set status = 'CANCELLED'
+				where id = :id and tenant_id = :tenantId and status = 'SOLD'""")
+				.param("id", id).param("tenantId", TenantContext.required())
+				.update() == 1;
+	}
+
 	/** Turns the caller's live hold into a sale in one conditional UPDATE; false if not theirs, not HELD or expired. */
 	public boolean markHeldAsSold(UUID id, UUID heldBy, Instant now) {
 		return jdbc.sql("""
