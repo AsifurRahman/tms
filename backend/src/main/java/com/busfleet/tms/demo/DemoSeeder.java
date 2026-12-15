@@ -23,8 +23,8 @@ public class DemoSeeder {
 
 	static final ZoneId DHAKA = ZoneId.of("Asia/Dhaka");
 
-	/** Every tenant-owned table, children first. Later tasks add their tables here (audit_log, ticket...). */
-	static final List<String> DELETE_ORDER = List.of("trip", "fare", "route_stop", "route", "bus", "seat",
+	/** Every tenant-owned table, children first. Later tasks add their tables here (ticket...). */
+	static final List<String> DELETE_ORDER = List.of("audit_log", "trip", "fare", "route_stop", "route", "bus", "seat",
 			"seat_layout", "staff", "refresh_token", "app_user", "counter");
 
 	private final JdbcClient jdbc;
