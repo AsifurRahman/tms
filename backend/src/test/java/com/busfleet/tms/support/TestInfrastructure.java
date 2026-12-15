@@ -21,6 +21,7 @@ public class TestInfrastructure {
 			registry.add("spring.flyway.user", () -> TestDatabase.OWNER_USER);
 			registry.add("spring.flyway.password", () -> TestDatabase.OWNER_PASSWORD);
 			registry.add("tms.jwt.secret", () -> TEST_JWT_SECRET);
+			registry.add("tms.sweeper.enabled", () -> "false");
 		};
 	}
 
