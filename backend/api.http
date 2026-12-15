@@ -1,0 +1,122 @@
+### Backend walkthrough (IntelliJ HTTP Client). Run top to bottom against the dev server.
+### Every money value is in poisha; every timestamp is UTC (ISO-8601).
+
+@baseUrl = http://localhost:8080
+
+### 1. Login as the Dhaka counterman
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "phone": "01700000003", "password": "demo1234" }
+
+> {%
+    client.global.set("token", response.body.accessToken);
+    client.global.set("refreshToken", response.body.refreshToken);
+%}
+
+### 2. Refresh the access token (rotates the refresh token)
+POST {{baseUrl}}/api/v1/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{refreshToken}}" }
+
+> {%
+    client.global.set("token", response.body.accessToken);
+    client.global.set("refreshToken", response.body.refreshToken);
+%}
+
+### 3. List today's trips (Asia/Dhaka date); remember the first SCHEDULED trip departing in the future
+GET {{baseUrl}}/api/v1/trips
+Authorization: Bearer {{token}}
+
+> {%
+    const now = Date.now();
+    const trip = response.body.find(t => t.status === "SCHEDULED" && Date.parse(t.departsAt) > now);
+    client.assert(trip !== undefined, "no future SCHEDULED trip today");
+    client.global.set("tripId", trip.id);
+%}
+
+### 4. Trip detail
+GET {{baseUrl}}/api/v1/trips/{{tripId}}
+Authorization: Bearer {{token}}
+
+### 5. Seat map for Dhaka (stop 1) to Chattogram (stop 4)
+GET {{baseUrl}}/api/v1/trips/{{tripId}}/seats?fromSeq=1&toSeq=4
+Authorization: Bearer {{token}}
+
+### 6. Hold seat A1 for 1 to 4
+POST {{baseUrl}}/api/v1/trips/{{tripId}}/holds
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "seatNo": "A1", "fromSeq": 1, "toSeq": 4 }
+
+> {%
+    client.global.set("allocationId", response.body.allocationId);
+%}
+
+### 7. Sell the ticket from the hold
+POST {{baseUrl}}/api/v1/tickets
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "allocationId": "{{allocationId}}", "passengerName": "Rahim Uddin", "passengerPhone": "01712345678" }
+
+> {%
+    client.global.set("ticketId", response.body.id);
+    client.global.set("ticketNo", response.body.ticketNo);
+%}
+
+### 8. Get the ticket by id
+GET {{baseUrl}}/api/v1/tickets/{{ticketId}}
+Authorization: Bearer {{token}}
+
+### 9. Get the ticket by number
+GET {{baseUrl}}/api/v1/tickets?ticketNo={{ticketNo}}
+Authorization: Bearer {{token}}
+
+### 10. Departure sheet
+GET {{baseUrl}}/api/v1/trips/{{tripId}}/departure-sheet
+Authorization: Bearer {{token}}
+
+### 11. Hold A1 again on an overlapping segment while it is sold
+### Expected: 409 SEAT_TAKEN
+POST {{baseUrl}}/api/v1/trips/{{tripId}}/holds
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "seatNo": "A1", "fromSeq": 1, "toSeq": 2 }
+
+### 12. Cancel the ticket (reason is optional); returns the refund
+POST {{baseUrl}}/api/v1/tickets/{{ticketId}}/cancel
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "reason": "Passenger changed plans" }
+
+### 13. Cash position for the counterman's own counter
+GET {{baseUrl}}/api/v1/cash/position
+Authorization: Bearer {{token}}
+
+> {%
+    client.global.set("expectedPoisha", response.body.expectedPoisha);
+%}
+
+### 14. Close the cash drawer with the exact expected amount
+POST {{baseUrl}}/api/v1/cash/closings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "actualPoisha": {{expectedPoisha}} }
+
+> {%
+    client.global.set("closingId", response.body.id);
+%}
+
+### 15. Closings for a Dhaka date (edit the date)
+GET {{baseUrl}}/api/v1/cash/closings?date=2026-12-16
+Authorization: Bearer {{token}}
+
+### Also available (not run above):
+### DELETE {{baseUrl}}/api/v1/holds/{allocationId}                  release a hold (204)
+### POST   {{baseUrl}}/api/v1/cash/closings/{id}/corrections        body { "actualPoisha": n }
