@@ -18,7 +18,7 @@ import org.springframework.web.client.RestClient;
 @IntegrationTest
 class AuthApiTest {
 
-	static final String PHONE = "01700000003";
+	static final String PHONE = "01700000093";
 
 	@LocalServerPort
 	int port;

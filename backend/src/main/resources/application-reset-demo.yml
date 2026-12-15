@@ -1,0 +1,6 @@
+spring:
+  main:
+    web-application-type: none
+  datasource:
+    username: tms_owner
+    password: owner_dev
