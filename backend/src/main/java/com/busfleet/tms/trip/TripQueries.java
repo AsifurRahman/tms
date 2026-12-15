@@ -43,7 +43,9 @@ public class TripQueries {
 		Instant to = date.plusDays(1).atStartOfDay(DHAKA).toInstant();
 		return jdbc.sql("""
 				select t.id, r.name as route_name, t.departs_at, b.registration_no, b.bus_type, t.status,
-				       (select count(*) from seat s where s.layout_id = b.layout_id and s.tenant_id = :tenantId) as seats_total
+				       (select count(*) from seat s where s.layout_id = b.layout_id and s.tenant_id = :tenantId) as seats_total,
+				       (select count(distinct sa.seat_no) from seat_allocation sa
+				        where sa.trip_id = t.id and sa.tenant_id = :tenantId and sa.status = 'SOLD') as seats_sold
 				from trip t
 				join route r on r.id = t.route_id
 				join bus b on b.id = t.bus_id
@@ -55,7 +57,7 @@ public class TripQueries {
 				.query((rs, n) -> new TripSummary(rs.getObject("id", UUID.class), rs.getString("route_name"),
 						rs.getTimestamp("departs_at").toInstant(), rs.getString("registration_no"),
 						BusType.valueOf(rs.getString("bus_type")), TripStatus.valueOf(rs.getString("status")),
-						rs.getInt("seats_total"), seatsSold(rs.getObject("id", UUID.class))))
+						rs.getInt("seats_total"), rs.getInt("seats_sold")))
 				.list();
 	}
 
@@ -88,10 +90,5 @@ public class TripQueries {
 				new TripDetail.BusInfo(bus.id(), bus.registrationNo(), bus.busType()), stops,
 				new TripDetail.LayoutInfo(layout[0], layout[1], seats),
 				tenants.current().segmentResaleEnabled());
-	}
-
-	/** Always 0 until seat_allocation exists (Task 8 replaces this with the count of distinct SOLD seat_no). */
-	private int seatsSold(UUID tripId) {
-		return 0;
 	}
 }

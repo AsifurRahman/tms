@@ -23,8 +23,8 @@ public class DemoSeeder {
 
 	static final ZoneId DHAKA = ZoneId.of("Asia/Dhaka");
 
-	/** Every tenant-owned table, children first. Later tasks add their tables here (ticket...). */
-	static final List<String> DELETE_ORDER = List.of("audit_log", "seat_allocation", "counter_quota", "trip", "fare", "route_stop", "route", "bus", "seat",
+	/** Every tenant-owned table, children first. Later tasks add their tables here (sms_log, ticket...). */
+	static final List<String> DELETE_ORDER = List.of("sms_log", "ticket", "ticket_sequence", "audit_log", "seat_allocation", "counter_quota", "trip", "fare", "route_stop", "route", "bus", "seat",
 			"seat_layout", "staff", "refresh_token", "app_user", "counter");
 
 	private final JdbcClient jdbc;
@@ -167,6 +167,7 @@ public class DemoSeeder {
 	private void insertTenant(UUID t, String name, String prefix) {
 		jdbc.sql("insert into tenant(id, name, ticket_prefix, is_demo) values (:id, :name, :prefix, true)")
 				.param("id", t).param("name", name).param("prefix", prefix).update();
+		jdbc.sql("insert into ticket_sequence(tenant_id, next_value) values (:id, 1)").param("id", t).update();
 	}
 
 	private void insertCounter(UUID t, UUID id, String name, String stopName) {

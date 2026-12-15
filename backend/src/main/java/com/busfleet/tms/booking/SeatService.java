@@ -4,6 +4,7 @@ import com.busfleet.tms.common.ApiException;
 import com.busfleet.tms.common.ErrorCode;
 import com.busfleet.tms.identity.CurrentUser;
 import com.busfleet.tms.identity.Role;
+import com.busfleet.tms.masterdata.Bus;
 import com.busfleet.tms.masterdata.MasterDataRepository;
 import com.busfleet.tms.masterdata.RouteStop;
 import com.busfleet.tms.masterdata.Trip;
@@ -40,35 +41,60 @@ public class SeatService {
 		this.clock = clock;
 	}
 
+	/** Everything a new allocation needs, validated once for both holding and selling. */
+	record Validated(Trip trip, Bus bus, List<RouteStop> stops, TenantSettings settings, CurrentUser user,
+			Instant now) {
+	}
+
 	@Transactional
 	public Hold hold(UUID tripId, String seatNo, Segment seg) {
+		Validated v = validateAllocation(tripId, seatNo, seg);
+		Instant expiresAt = v.now().plus(Duration.ofMinutes(v.settings().holdMinutes()));
+		UUID id = allocate(v, seatNo, seg, "HELD", expiresAt);
+		return new Hold(id, expiresAt);
+	}
+
+	/**
+	 * Checks in a fixed order: trip exists (404), sales open (SALES_CLOSED), seat and segment valid
+	 * (INVALID_SEGMENT), caller is counter staff (FORBIDDEN).
+	 */
+	Validated validateAllocation(UUID tripId, String seatNo, Segment seg) {
 		Instant now = clock.instant();
 		Trip trip = requireTrip(tripId);
 		List<RouteStop> stops = masterData.stops(trip.routeId());
 		requireSalesOpen(trip, stops, seg, now);
-		requireSeatExists(trip, seatNo);
+		Bus bus = masterData.bus(trip.busId());
+		requireSeatExists(bus, seatNo);
 		TenantSettings settings = tenants.current();
 		seg.validate(stops.size(), settings.segmentResaleEnabled());
 		CurrentUser user = CurrentUser.get();
+		requireCounterStaff(user);
+		return new Validated(trip, bus, stops, settings, user, now);
+	}
+
+	static void requireCounterStaff(CurrentUser user) {
 		if (user.role() != Role.COUNTERMAN) {
-			throw new ApiException(ErrorCode.FORBIDDEN, "Only counter staff can hold seats");
+			throw new ApiException(ErrorCode.FORBIDDEN, "Only counter staff can hold or sell seats");
 		}
-		allocations.expireStaleHolds(tripId, seatNo, now);
+	}
+
+	/** Frees lapsed holds on the seat, then inserts; an overlap surfaces as 23P01 and maps to SEAT_TAKEN. */
+	UUID allocate(Validated v, String seatNo, Segment seg, String status, Instant expiresAt) {
+		allocations.expireStaleHolds(v.trip().id(), seatNo, v.now());
 		UUID id = UUID.randomUUID();
-		Instant expiresAt = now.plus(Duration.ofMinutes(settings.holdMinutes()));
-		// An exclusion violation (23P01) surfaces as DataIntegrityViolationException and maps to SEAT_TAKEN.
-		allocations.insertHold(id, tripId, seatNo, seg, user.userId(), expiresAt, now);
-		return new Hold(id, expiresAt);
+		allocations.insert(id, v.trip().id(), seatNo, seg, status, v.user().userId(), expiresAt, v.now());
+		return id;
 	}
 
 	/** Boarding checks shared with selling: trip open and the boarding stop not yet departed. */
-	@Transactional(readOnly = true)
 	public void requireSalesOpen(Trip trip, List<RouteStop> stops, Segment seg, Instant now) {
-		RouteStop boarding = stops.stream().filter(s -> s.seq() == seg.fromSeq()).findFirst().orElse(null);
 		if (trip.status() != TripStatus.SCHEDULED) {
 			throw new ApiException(ErrorCode.SALES_CLOSED, "Sales are closed for this trip");
 		}
-		if (boarding != null && !trip.departsAt().plus(Duration.ofMinutes(boarding.minutesFromOrigin())).isAfter(now)) {
+		RouteStop boarding = stops.stream().filter(s -> s.seq() == seg.fromSeq()).findFirst()
+				.orElseThrow(() -> new ApiException(ErrorCode.INVALID_SEGMENT,
+						"Invalid segment " + seg.fromSeq() + "-" + seg.toSeq()));
+		if (!trip.departsAt().plus(Duration.ofMinutes(boarding.minutesFromOrigin())).isAfter(now)) {
 			throw new ApiException(ErrorCode.SALES_CLOSED, "The bus has left the boarding stop");
 		}
 	}
@@ -109,8 +135,8 @@ public class SeatService {
 		return masterData.trip(tripId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Trip not found"));
 	}
 
-	private void requireSeatExists(Trip trip, String seatNo) {
-		boolean exists = masterData.seats(masterData.bus(trip.busId()).layoutId()).stream()
+	private void requireSeatExists(Bus bus, String seatNo) {
+		boolean exists = masterData.seats(bus.layoutId()).stream()
 				.anyMatch(s -> s.seatNo().equals(seatNo));
 		if (!exists) {
 			throw new ApiException(ErrorCode.INVALID_SEGMENT, "Unknown seat " + seatNo);

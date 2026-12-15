@@ -37,17 +37,18 @@ public class SeatAllocationRepository {
 				.update();
 	}
 
-	public void insertHold(UUID id, UUID tripId, String seatNo, Segment seg, UUID heldBy, Instant expiresAt,
+	/** Inserts a HELD (with expiry) or SOLD (no expiry) allocation; an overlap fails with SQLState 23P01. */
+	public void insert(UUID id, UUID tripId, String seatNo, Segment seg, String status, UUID heldBy, Instant expiresAt,
 			Instant now) {
 		jdbc.sql("""
 				insert into seat_allocation (id, tenant_id, trip_id, seat_no, from_seq, to_seq, status, held_by,
 				                             expires_at, created_at)
-				values (:id, :tenantId, :trip, :seat, :from, :to, 'HELD', :heldBy, :expires, :now)""")
+				values (:id, :tenantId, :trip, :seat, :from, :to, :status, :heldBy, :expires, :now)""")
 				.param("id", id).param("tenantId", TenantContext.required())
 				.param("trip", tripId).param("seat", seatNo)
 				.param("from", seg.fromSeq()).param("to", seg.toSeq())
-				.param("heldBy", heldBy)
-				.param("expires", Timestamp.from(expiresAt)).param("now", Timestamp.from(now))
+				.param("status", status).param("heldBy", heldBy)
+				.param("expires", expiresAt == null ? null : Timestamp.from(expiresAt)).param("now", Timestamp.from(now))
 				.update();
 	}
 
@@ -65,6 +66,17 @@ public class SeatAllocationRepository {
 				update seat_allocation set status = :status
 				where id = :id and tenant_id = :tenantId and status = 'HELD'""")
 				.param("status", newStatus).param("id", id).param("tenantId", TenantContext.required())
+				.update() == 1;
+	}
+
+	/** Turns the caller's live hold into a sale in one conditional UPDATE; false if not theirs, not HELD or expired. */
+	public boolean markHeldAsSold(UUID id, UUID heldBy, Instant now) {
+		return jdbc.sql("""
+				update seat_allocation set status = 'SOLD', expires_at = null
+				where id = :id and tenant_id = :tenantId and status = 'HELD' and held_by = :heldBy
+				  and expires_at >= :now""")
+				.param("id", id).param("tenantId", TenantContext.required()).param("heldBy", heldBy)
+				.param("now", Timestamp.from(now))
 				.update() == 1;
 	}
 
