@@ -45,9 +45,7 @@ public class CancellationService {
 		Ticket ticket = tickets.find(ticketId)
 				.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Ticket not found"));
 		CurrentUser user = CurrentUser.get();
-		if (user.role() != Role.COUNTERMAN) {
-			throw new ApiException(ErrorCode.FORBIDDEN, "Only counter staff can cancel tickets");
-		}
+		SeatService.requireCounterWithAssignment(user);
 		String note = reason == null ? null : reason.trim();
 		if (note != null && note.length() > 200) {
 			throw new ApiException(ErrorCode.VALIDATION, "reason must be at most 200 characters");
@@ -55,10 +53,8 @@ public class CancellationService {
 		if (note != null && note.isEmpty()) {
 			note = null;
 		}
-		if (user.counterId() != null) {
-			// Before the clock is read: a closing that commits first must not see a refund stamped inside its period.
-			counterLocks.lockShared(user.counterId());
-		}
+		// Before the clock is read: a closing that commits first must not see a refund stamped inside its period.
+		counterLocks.lockShared(user.counterId());
 		Instant now = clock.instant();
 		if ("CANCELLED".equals(ticket.status())) {
 			throw new ApiException(ErrorCode.ALREADY_CANCELLED, "Ticket is already cancelled");

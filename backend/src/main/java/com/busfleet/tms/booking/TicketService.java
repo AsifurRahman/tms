@@ -66,10 +66,9 @@ public class TicketService {
 		}
 		String phone = PhoneNumbers.normalise(req.passengerPhone());
 		CurrentUser user = CurrentUser.get();
-		if (user.counterId() != null) {
-			// Before the clock is read: a closing that commits first must not see a sale stamped inside its period.
-			counterLocks.lockShared(user.counterId());
-		}
+		SeatService.requireCounterWithAssignment(user);
+		// Before the clock is read: a closing that commits first must not see a sale stamped inside its period.
+		counterLocks.lockShared(user.counterId());
 		Instant now = clock.instant();
 
 		UUID allocationId;

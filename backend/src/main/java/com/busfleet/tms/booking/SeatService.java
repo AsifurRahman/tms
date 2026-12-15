@@ -72,9 +72,17 @@ public class SeatService {
 		return new Validated(trip, bus, stops, settings, user, now);
 	}
 
+	/** Counter staff with an assigned counter: every sale and refund must land in some counter's cash position. */
+	static void requireCounterWithAssignment(CurrentUser user) {
+		requireCounterStaff(user);
+		if (user.counterId() == null) {
+			throw new ApiException(ErrorCode.FORBIDDEN, "No counter is assigned to this user");
+		}
+	}
+
 	static void requireCounterStaff(CurrentUser user) {
 		if (user.role() != Role.COUNTERMAN) {
-			throw new ApiException(ErrorCode.FORBIDDEN, "Only counter staff can hold or sell seats");
+			throw new ApiException(ErrorCode.FORBIDDEN, "Only counter staff can hold, sell or cancel");
 		}
 	}
 

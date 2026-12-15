@@ -140,6 +140,20 @@ class CancelTicketTest {
 		assertThat(r.<String>json("$.status")).isEqualTo("CANCELLED");
 	}
 
+	@Test
+	void countermanWithoutCounterCannotSellOrCancel() {
+		String trip = tripAt(8);
+		String id = sell(trip, "A1", DHAKA).json("$.id");
+		TestDatabase.ownerJdbc().sql("update app_user set counter_id = null where phone = :p")
+				.param("p", DHAKA).update();
+		Reply sale = sell(trip, "A2", DHAKA);
+		assertThat(sale.status()).isEqualTo(403);
+		assertThat(sale.<String>json("$.code")).isEqualTo("FORBIDDEN");
+		Reply cancel = cancel(id, null, DHAKA);
+		assertThat(cancel.status()).isEqualTo(403);
+		assertThat(cancel.<String>json("$.code")).isEqualTo("FORBIDDEN");
+	}
+
 	private String tripAt(int hours) {
 		String at = DemoFixture.BASELINE.plus(Duration.ofHours(hours)).toString();
 		return get("/api/v1/trips?date=" + (hours >= 24 ? "2026-12-17" : "2026-12-16"), DHAKA)
