@@ -13,6 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Orders sales and refunds against cash closings per counter. Sales and cancellations share the counter row;
  * a closing takes it exclusively. Callers must take the lock first and read the clock afterwards, so a sale
  * committed after a closing can never carry a timestamp inside the period that closing already covered.
+ * Sale and refund stamps are read after the lock and assume a forward-moving clock; a closing clamps its own
+ * period end to the previous one for the same reason.
  */
 @Component
 public class CounterLocks {

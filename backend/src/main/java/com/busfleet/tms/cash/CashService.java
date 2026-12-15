@@ -80,8 +80,12 @@ public class CashService {
 		requireNonNegative(actualPoisha);
 		// Lock first, then read the clock: sales still in flight commit before period_end is chosen.
 		locks.lockExclusive(counterId);
-		Instant now = clock.instant();
 		Instant start = repo.lastPeriodEnd(counterId);
+		// Never close before the previous period ended, even if the clock stepped backwards.
+		Instant now = clock.instant();
+		if (start != null && now.isBefore(start)) {
+			now = start;
+		}
 		long expected = repo.totals(counterId, start, now).expectedPoisha();
 		CashClosing closing = new CashClosing(UUID.randomUUID(), counterId, start, now, expected, actualPoisha,
 				actualPoisha - expected, null);
