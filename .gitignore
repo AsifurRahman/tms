@@ -31,3 +31,7 @@ captures/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Git worktrees and agent scratch
+.worktrees/
+.superpowers/
