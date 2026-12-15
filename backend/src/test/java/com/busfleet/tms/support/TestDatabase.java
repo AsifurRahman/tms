@@ -1,0 +1,50 @@
+package com.busfleet.tms.support;
+
+import javax.sql.DataSource;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.MountableFile;
+
+/** One PostgreSQL 16 container per JVM, initialised by the same roles script that docker-compose uses. */
+public final class TestDatabase {
+
+	public static final String APP_USER = "tms_app";
+	public static final String APP_PASSWORD = "app_dev";
+	public static final String OWNER_USER = "tms_owner";
+	public static final String OWNER_PASSWORD = "owner_dev";
+	private static final String DATABASE = "tms";
+
+	private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16")
+			.withCopyFileToContainer(MountableFile.forHostPath("docker/postgres-init/01-roles.sql"),
+					"/docker-entrypoint-initdb.d/01-roles.sql");
+
+	private static DataSource ownerDataSource;
+
+	private TestDatabase() {
+	}
+
+	public static synchronized String appUrl() {
+		start();
+		return url();
+	}
+
+	/** A JdbcClient connected as tms_owner (table owner, not subject to RLS). */
+	public static synchronized JdbcClient ownerJdbc() {
+		start();
+		if (ownerDataSource == null) {
+			ownerDataSource = new DriverManagerDataSource(url(), OWNER_USER, OWNER_PASSWORD);
+		}
+		return JdbcClient.create(ownerDataSource);
+	}
+
+	private static void start() {
+		if (!POSTGRES.isRunning()) {
+			POSTGRES.start();
+		}
+	}
+
+	private static String url() {
+		return "jdbc:postgresql://" + POSTGRES.getHost() + ":" + POSTGRES.getMappedPort(5432) + "/" + DATABASE;
+	}
+}

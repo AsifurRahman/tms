@@ -1,0 +1,8 @@
+spring:
+  datasource:
+    password: app_dev
+  flyway:
+    password: owner_dev
+tms:
+  jwt:
+    secret: dev-only-secret-0123456789-0123456789-0123456789-0123456789-abcd

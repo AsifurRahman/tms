@@ -1,0 +1,13 @@
+spring:
+  application:
+    name: tms
+  datasource:
+    url: jdbc:postgresql://localhost:5432/tms
+    username: tms_app
+  flyway:
+    user: tms_owner
+  jackson: {}
+  task:
+    scheduling:
+      pool:
+        size: 1
