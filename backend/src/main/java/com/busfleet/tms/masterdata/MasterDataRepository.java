@@ -10,7 +10,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Read access to the current tenant's master data; row-level security scopes every query. */
+/** Read access to the current tenant's master data: every query filters on the tenant id explicitly, and row-level security enforces it again. */
 @Repository
 @Transactional(readOnly = true)
 public class MasterDataRepository {

@@ -47,8 +47,8 @@ public class TripQueries {
 				       (select count(distinct sa.seat_no) from seat_allocation sa
 				        where sa.trip_id = t.id and sa.tenant_id = :tenantId and sa.status = 'SOLD') as seats_sold
 				from trip t
-				join route r on r.id = t.route_id
-				join bus b on b.id = t.bus_id
+				join route r on r.id = t.route_id and r.tenant_id = :tenantId
+				join bus b on b.id = t.bus_id and b.tenant_id = :tenantId
 				where t.tenant_id = :tenantId and t.departs_at >= :from and t.departs_at < :to
 				order by t.departs_at, t.id""")
 				.param("tenantId", TenantContext.required())

@@ -90,8 +90,8 @@ public class AuthService {
 
 	/** Must run in a tenant transaction. */
 	private AuthResult issue(UUID userId, UUID tenantId) {
-		UserRow u = jdbc.sql("select name, role, counter_id, locale, active from app_user where id = :id")
-				.param("id", userId)
+		UserRow u = jdbc.sql("select name, role, counter_id, locale, active from app_user where id = :id and tenant_id = :tenantId")
+				.param("id", userId).param("tenantId", tenantId)
 				.query((rs, n) -> new UserRow(rs.getString("name"), Role.valueOf(rs.getString("role")),
 						rs.getObject("counter_id", UUID.class), rs.getString("locale"), rs.getBoolean("active")))
 				.optional().orElseThrow(() -> new ApiException(ErrorCode.UNAUTHORIZED, BAD_REFRESH));

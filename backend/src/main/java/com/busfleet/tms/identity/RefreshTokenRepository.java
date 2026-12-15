@@ -1,5 +1,6 @@
 package com.busfleet.tms.identity;
 
+import com.busfleet.tms.tenant.TenantContext;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Optional;
@@ -41,7 +42,8 @@ class RefreshTokenRepository {
 
 	/** Requires a tenant transaction. Returns false when the token was already revoked (reuse or lost race). */
 	boolean revoke(UUID tokenId, Instant now) {
-		return jdbc.sql("update refresh_token set revoked_at = :now where id = :id and revoked_at is null")
-				.param("now", Timestamp.from(now)).param("id", tokenId).update() == 1;
+		return jdbc.sql("update refresh_token set revoked_at = :now where id = :id and tenant_id = :tenantId and revoked_at is null")
+				.param("now", Timestamp.from(now)).param("id", tokenId)
+				.param("tenantId", TenantContext.required()).update() == 1;
 	}
 }
