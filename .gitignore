@@ -1,0 +1,33 @@
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Claude Code personal settings
+.claude/settings.local.json
+
+# Java / Maven / Gradle build output
+target/
+build/
+out/
+.gradle/
+*.class
+*.log
+
+# Android
+local.properties
+*.apk
+*.aab
+.cxx/
+captures/
+
+# Environment and secrets
+.env
+.env.*
+*.keystore
+*.jks
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
