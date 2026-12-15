@@ -94,15 +94,30 @@ class SeatHoldTest {
 	@Test
 	void seatMapStates() {
 		String trip = tripAt(8);
-		assertThat(hold(trip, "A1", 1, 2, DHAKA).status()).isEqualTo(201);
+		assertThat(hold(trip, "A1", 1, 3, DHAKA).status()).isEqualTo(201);
 		assertThat(hold(trip, "A2", 1, 4, CUMILLA).status()).isEqualTo(201);
 		Reply map = get("/api/v1/trips/" + trip + "/seats?fromSeq=1&toSeq=3", DHAKA);
 		assertThat(map.status()).isEqualTo(200);
 		assertThat(state(map, "A1")).isEqualTo("HELD_BY_ME");
 		assertThat(state(map, "A2")).isEqualTo("HELD");
 		assertThat(state(map, "A3")).isEqualTo("FREE");
-		Reply later = get("/api/v1/trips/" + trip + "/seats?fromSeq=2&toSeq=4", DHAKA);
+		Reply later = get("/api/v1/trips/" + trip + "/seats?fromSeq=3&toSeq=4", DHAKA);
 		assertThat(state(later, "A1")).isEqualTo("FREE");
+	}
+
+	@Test
+	void seatMapPriorityOtherHoldBeatsMineAndPartialMineIsHeld() {
+		String trip = tripAt(8);
+		assertThat(hold(trip, "A1", 1, 2, DHAKA).status()).isEqualTo(201);
+		assertThat(hold(trip, "A1", 2, 3, CUMILLA).status()).isEqualTo(201);
+		Reply both = get("/api/v1/trips/" + trip + "/seats?fromSeq=1&toSeq=3", DHAKA);
+		assertThat(state(both, "A1")).isEqualTo("HELD");
+
+		assertThat(hold(trip, "A2", 1, 3, DHAKA).status()).isEqualTo(201);
+		Reply exact = get("/api/v1/trips/" + trip + "/seats?fromSeq=1&toSeq=3", DHAKA);
+		assertThat(state(exact, "A2")).isEqualTo("HELD_BY_ME");
+		Reply wider = get("/api/v1/trips/" + trip + "/seats?fromSeq=1&toSeq=4", DHAKA);
+		assertThat(state(wider, "A2")).isEqualTo("HELD");
 	}
 
 	@Test

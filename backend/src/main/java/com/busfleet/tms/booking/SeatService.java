@@ -120,9 +120,11 @@ public class SeatService {
 		Map<String, SeatMap.State> states = new HashMap<>();
 		for (var a : allocations.activeOverlapping(tripId, seg, clock.instant())) {
 			SeatMap.State s = "SOLD".equals(a.status()) ? SeatMap.State.SOLD
-					: a.heldBy().equals(me) ? SeatMap.State.HELD_BY_ME : SeatMap.State.HELD;
+					: a.heldBy().equals(me) && a.fromSeq() == seg.fromSeq() && a.toSeq() == seg.toSeq()
+							? SeatMap.State.HELD_BY_ME : SeatMap.State.HELD;
+			// Priority: SOLD, then HELD (someone else's, or my hold covering a different segment), then HELD_BY_ME.
 			states.merge(a.seatNo(), s, (x, y) -> x == SeatMap.State.SOLD || y == SeatMap.State.SOLD
-					? SeatMap.State.SOLD : x == SeatMap.State.HELD_BY_ME ? x : y);
+					? SeatMap.State.SOLD : x == SeatMap.State.HELD ? x : y);
 		}
 		List<SeatMap.SeatState> seats = new ArrayList<>();
 		for (var seat : masterData.seats(masterData.bus(trip.busId()).layoutId())) {
