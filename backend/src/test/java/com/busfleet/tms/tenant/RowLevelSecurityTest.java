@@ -24,6 +24,9 @@ class RowLevelSecurityTest {
 	@Autowired
 	PlatformTransactionManager transactionManager;
 
+	@Autowired
+	TenantRepository tenantRepository;
+
 	UUID tenantA;
 	UUID tenantB;
 
@@ -70,6 +73,22 @@ class RowLevelSecurityTest {
 		Long count = new TransactionTemplate(transactionManager)
 				.execute(s -> jdbc.sql("select count(*) from tenant").query(Long.class).single());
 		assertThat(count).isEqualTo(0);
+	}
+
+	@Test
+	void currentReturnsOwnTenantSettings() {
+		TenantSettings s = inTransactionAs(tenantA, tenantRepository::current);
+		assertThat(s.tenantId()).isEqualTo(tenantA);
+		assertThat(s.name()).isEqualTo("Tenant A");
+		assertThat(s.holdMinutes()).isEqualTo(5);
+		assertThat(s.quotaCutoffMinutes()).isEqualTo(120);
+		assertThat(s.segmentResaleEnabled()).isTrue();
+	}
+
+	@Test
+	void currentWithoutTenantFails() {
+		assertThatThrownBy(tenantRepository::current).isInstanceOf(IllegalStateException.class)
+				.hasMessage("No tenant in context");
 	}
 
 	private <T> T inTransactionAs(UUID tenant, Supplier<T> work) {
