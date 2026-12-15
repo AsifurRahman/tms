@@ -97,7 +97,7 @@ TMS/
 One repo **(user)**. Each part has its own Gradle build; no shared build between them.
 
 ### Backend
-- Java 21, Spring Boot 4.x (current stable; 4.2.0 when planned), Gradle (Kotlin DSL),
+- Java 25 (LTS), Spring Boot 4.x (current stable; 4.2.0 when planned), Gradle (Kotlin DSL),
   PostgreSQL 16, Flyway migrations. Data access with Spring `JdbcClient` and plain SQL (no
   JPA), so RLS settings, the exclusion constraint and locking stay explicit.
 - Modular monolith, packages by module: `tenant`, `identity`, `masterdata` (buses, layouts,

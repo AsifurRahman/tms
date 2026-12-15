@@ -12,7 +12,7 @@ integrity by an exclusion constraint. Plain SQL through `JdbcClient`. The owner 
 (Plan 3) and the Android app (Plan 2) come after and build on the API and the domain
 events defined here.
 
-**Tech Stack:** Java 21, Spring Boot 4.2 (web, security, oauth2-resource-server, jdbc,
+**Tech Stack:** Java 25 (LTS), Spring Boot 4.2 (web, security, oauth2-resource-server, jdbc,
 flyway, validation, actuator), PostgreSQL 16, Flyway, Testcontainers, JUnit 5, AssertJ.
 
 **Spec:** `docs/superpowers/specs/2026-12-16-mvp-demo-slice-design.md` (with
@@ -75,11 +75,11 @@ are written after this plan is done, against the real API.
 
 No code. The PC has Docker installed but the daemon was not running, and no JDK.
 
-- [ ] **Step 1: Install JDK 21**
+- [ ] **Step 1: Install JDK 25**
 
-Run (PowerShell): `winget install --id EclipseAdoptium.Temurin.21.JDK -e`
+Run (PowerShell): `winget install --id EclipseAdoptium.Temurin.25.JDK -e --source winget`
 Then open a new terminal. Run: `java -version`
-Expected: `openjdk version "21.` ...
+Expected: `openjdk version "25.` ...
 
 - [ ] **Step 2: Start Docker Desktop and verify**
 
@@ -109,7 +109,7 @@ Expected: a version number, no "failed to connect" error.
 
 ```bash
 # from the repo root
-curl -s "https://start.spring.io/starter.zip?type=gradle-project-kotlin&language=java&javaVersion=21&groupId=com.busfleet&artifactId=tms&name=tms&packageName=com.busfleet.tms&baseDir=backend&dependencies=web,security,oauth2-resource-server,jdbc,postgresql,flyway,validation,actuator,testcontainers" -o tms.zip && tar -xf tms.zip && rm tms.zip
+curl -s "https://start.spring.io/starter.zip?type=gradle-project-kotlin&language=java&javaVersion=25&groupId=com.busfleet&artifactId=tms&name=tms&packageName=com.busfleet.tms&baseDir=backend&dependencies=web,security,oauth2-resource-server,jdbc,postgresql,flyway,validation,actuator,testcontainers" -o tms.zip && tar -xf tms.zip && rm tms.zip
 ```
 Expected: `backend/gradlew` exists. Remove the generated `.gitignore` entries that
 duplicate the root one; keep the generated `HELP.md` out of git.
