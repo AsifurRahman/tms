@@ -1,6 +1,11 @@
 package com.busfleet.tms.common;
 
+import jakarta.validation.ConstraintViolationException;
 import java.sql.SQLException;
+import org.springframework.beans.TypeMismatchException;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.bind.ServletRequestBindingException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -65,10 +70,29 @@ public class ApiErrorHandler {
 		return response(ErrorCode.NOT_FOUND, "Not found");
 	}
 
+	@ExceptionHandler({ TypeMismatchException.class, HandlerMethodValidationException.class,
+			ConstraintViolationException.class, ServletRequestBindingException.class })
+	ResponseEntity<ApiError> handleBadInput(Exception ex) {
+		return response(ErrorCode.VALIDATION, "Invalid request");
+	}
+
 	@ExceptionHandler(Exception.class)
 	ResponseEntity<ApiError> handleAny(Exception ex) throws Exception {
 		if (ex instanceof AccessDeniedException || ex instanceof AuthenticationException) {
 			throw ex; // handled by the security entry point / access-denied handler
+		}
+		if (ex instanceof ErrorResponse er) {
+			int status = er.getStatusCode().value();
+			if (status >= 500) {
+				return internal(ex);
+			}
+			ErrorCode code = switch (status) {
+				case 404 -> ErrorCode.NOT_FOUND;
+				case 401 -> ErrorCode.UNAUTHORIZED;
+				case 403 -> ErrorCode.FORBIDDEN;
+				default -> ErrorCode.VALIDATION;
+			};
+			return ResponseEntity.status(status).body(ApiError.of(code, "Request failed"));
 		}
 		return internal(ex);
 	}

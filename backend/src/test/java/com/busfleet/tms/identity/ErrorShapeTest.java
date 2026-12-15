@@ -78,6 +78,34 @@ class ErrorShapeTest {
 		assertThat(r.body()).doesNotContain("secret");
 	}
 
+	@Test
+	void badUuidPathVariableIs400Validation() {
+		Reply r = send("/api/v1/test/item/not-a-uuid", null, new TestAuth(port).login(PHONE));
+		assertThat(r.status()).isEqualTo(400);
+		assertThat(r.json("$.code")).isEqualTo("VALIDATION");
+	}
+
+	@Test
+	void responseStatusExceptionKeepsStatus() {
+		Reply r = send("/api/v1/test/status", null, new TestAuth(port).login(PHONE));
+		assertThat(r.status()).isEqualTo(404);
+		assertThat(r.json("$.code")).isEqualTo("NOT_FOUND");
+	}
+
+	@Test
+	void unauthenticatedIsJson401() {
+		Reply r = send("/api/v1/test/managers-only", null, null);
+		assertThat(r.status()).isEqualTo(401);
+		assertThat(r.json("$.code")).isEqualTo("UNAUTHORIZED");
+	}
+
+	@Test
+	void forbiddenIsJson403() {
+		Reply r = send("/api/v1/test/managers-only", null, new TestAuth(port).login(PHONE));
+		assertThat(r.status()).isEqualTo(403);
+		assertThat(r.json("$.code")).isEqualTo("FORBIDDEN");
+	}
+
 	/** POST with body when given, otherwise GET. */
 	private Reply send(String uri, String body, String bearer) {
 		RestClient.RequestHeadersSpec<?> spec = body == null ? client.get().uri(uri)
