@@ -20,6 +20,7 @@ public final class TestDatabase {
 					"/docker-entrypoint-initdb.d/01-roles.sql");
 
 	private static DataSource ownerDataSource;
+	private static JdbcClient ownerJdbc;
 
 	private TestDatabase() {
 	}
@@ -29,13 +30,22 @@ public final class TestDatabase {
 		return url();
 	}
 
-	/** A JdbcClient connected as tms_owner (table owner, not subject to RLS). */
-	public static synchronized JdbcClient ownerJdbc() {
+
+	/** Test-only DataSource connected as tms_owner (not subject to RLS). Not a Spring bean. */
+	public static synchronized DataSource ownerDataSource() {
 		start();
 		if (ownerDataSource == null) {
 			ownerDataSource = new DriverManagerDataSource(url(), OWNER_USER, OWNER_PASSWORD);
 		}
-		return JdbcClient.create(ownerDataSource);
+		return ownerDataSource;
+	}
+
+	/** A single shared JdbcClient on {@link #ownerDataSource()}. */
+	public static synchronized JdbcClient ownerJdbc() {
+		if (ownerJdbc == null) {
+			ownerJdbc = JdbcClient.create(ownerDataSource());
+		}
+		return ownerJdbc;
 	}
 
 	private static void start() {

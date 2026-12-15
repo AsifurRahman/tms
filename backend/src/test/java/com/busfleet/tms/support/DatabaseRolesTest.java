@@ -39,5 +39,9 @@ class DatabaseRolesTest {
 	void ownerJdbcConnectsAsOwner() {
 		String who = TestDatabase.ownerJdbc().sql("select current_user").query(String.class).single();
 		assertThat(who).isEqualTo("tms_owner");
+		String viaDataSource = JdbcClient.create(TestDatabase.ownerDataSource()).sql("select current_user")
+				.query(String.class).single();
+		assertThat(viaDataSource).isEqualTo("tms_owner");
+		assertThat(TestDatabase.ownerJdbc()).isSameAs(TestDatabase.ownerJdbc());
 	}
 }
