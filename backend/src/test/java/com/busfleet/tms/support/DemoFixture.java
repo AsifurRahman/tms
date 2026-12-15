@@ -18,7 +18,7 @@ public final class DemoFixture {
 	}
 
 	public static DemoSeeder seeder() {
-		return new DemoSeeder(TestDatabase.ownerJdbc(), PasswordEncoderFactories.createDelegatingPasswordEncoder());
+		return new DemoSeeder(TestDatabase.ownerDataSource(), PasswordEncoderFactories.createDelegatingPasswordEncoder());
 	}
 
 	public static void resetAt(MutableClock clock) {

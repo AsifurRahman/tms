@@ -18,7 +18,7 @@ cd backend
 ./gradlew bootRun --args='--spring.profiles.active=dev'              # start the API on http://localhost:8080
 ```
 
-The `reset-demo` run does not start a web server. It seeds the data and may not exit by itself; once the seeding log lines have appeared, stop it with Ctrl+C. Re-run it to get fresh trips (they are scheduled relative to the current time).
+The `reset-demo` run does not start a web server. It resets both demo tenants in a single transaction and then exits by itself (exit code 0; non-zero if the reset failed and nothing was changed). Re-run it to get fresh trips (they are scheduled relative to the current time).
 
 ## Test
 

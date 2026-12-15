@@ -7,8 +7,11 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Builds and rebuilds the two demo tenants. Not a Spring bean: it must run on an owner-role connection
@@ -28,24 +31,35 @@ public class DemoSeeder {
 			"seat_layout", "staff", "refresh_token", "app_user", "counter");
 
 	private final JdbcClient jdbc;
+	private final TransactionTemplate tx;
 	private final PasswordEncoder encoder;
 
-	public DemoSeeder(JdbcClient ownerJdbc, PasswordEncoder encoder) {
-		this.jdbc = ownerJdbc;
+	/** Each reset or delete runs in one transaction on this (owner-role) DataSource, so it is all-or-nothing. */
+	public DemoSeeder(DataSource ownerDataSource, PasswordEncoder encoder) {
+		this.jdbc = JdbcClient.create(ownerDataSource);
+		this.tx = new TransactionTemplate(new DataSourceTransactionManager(ownerDataSource));
 		this.encoder = encoder;
 	}
 
 	public void seed(Instant now) {
-		seedDemoTenant(now);
-		seedTestTenant(now);
+		tx.executeWithoutResult(s -> {
+			seedDemoTenant(now);
+			seedTestTenant(now);
+		});
 	}
 
 	public void resetAll(Instant now) {
-		reset(DEMO_TENANT, now);
-		reset(TEST_TENANT, now);
+		tx.executeWithoutResult(s -> {
+			reset(DEMO_TENANT, now);
+			reset(TEST_TENANT, now);
+		});
 	}
 
 	public void reset(UUID tenantId, Instant now) {
+		tx.executeWithoutResult(s -> doReset(tenantId, now));
+	}
+
+	private void doReset(UUID tenantId, Instant now) {
 		Boolean demo = jdbc.sql("select is_demo from tenant where id = :id").param("id", tenantId)
 				.query(Boolean.class).optional().orElse(null);
 		if (demo != null && !demo) {
@@ -65,8 +79,10 @@ public class DemoSeeder {
 
 	/** Removes both demo tenants and everything they own (test cleanup). */
 	public void deleteAll() {
-		delete(DEMO_TENANT);
-		delete(TEST_TENANT);
+		tx.executeWithoutResult(s -> {
+			delete(DEMO_TENANT);
+			delete(TEST_TENANT);
+		});
 	}
 
 	private void delete(UUID tenantId) {
