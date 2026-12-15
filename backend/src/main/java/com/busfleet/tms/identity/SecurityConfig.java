@@ -2,6 +2,7 @@ package com.busfleet.tms.identity;
 
 import com.busfleet.tms.common.ApiError;
 import com.busfleet.tms.common.ErrorCode;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Clock;
@@ -50,7 +51,7 @@ class SecurityConfig {
 				jwt -> List.of(new SimpleGrantedAuthority("ROLE_" + jwt.getClaimAsString("role"))));
 		http.csrf(AbstractHttpConfigurer::disable)
 				.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-				.authorizeHttpRequests(a -> a.requestMatchers("/api/v1/auth/**", "/actuator/health/**").permitAll()
+				.authorizeHttpRequests(a -> a.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll().requestMatchers("/api/v1/auth/**", "/actuator/health/**").permitAll()
 						.anyRequest().authenticated())
 				.oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(converter))
 						.authenticationEntryPoint(unauthorized).accessDeniedHandler(forbidden))

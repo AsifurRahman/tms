@@ -15,7 +15,8 @@ public enum ErrorCode {
 	VALIDATION(HttpStatus.BAD_REQUEST),
 	NOT_FOUND(HttpStatus.NOT_FOUND),
 	FORBIDDEN(HttpStatus.FORBIDDEN),
-	UNAUTHORIZED(HttpStatus.UNAUTHORIZED);
+	UNAUTHORIZED(HttpStatus.UNAUTHORIZED),
+	INTERNAL(HttpStatus.INTERNAL_SERVER_ERROR);
 
 	private final HttpStatus status;
 
