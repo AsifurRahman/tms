@@ -3,6 +3,7 @@ package com.busfleet.tms.booking;
 import com.busfleet.tms.audit.AuditAction;
 import com.busfleet.tms.audit.AuditService;
 import com.busfleet.tms.booking.events.TicketCancelled;
+import com.busfleet.tms.cash.CounterLocks;
 import com.busfleet.tms.common.ApiException;
 import com.busfleet.tms.common.ErrorCode;
 import com.busfleet.tms.identity.CurrentUser;
@@ -24,15 +25,18 @@ public class CancellationService {
 	private final RefundRepository refunds;
 	private final AuditService audit;
 	private final ApplicationEventPublisher events;
+	private final CounterLocks counterLocks;
 	private final Clock clock;
 
 	public CancellationService(TicketRepository tickets, SeatAllocationRepository allocations,
-			RefundRepository refunds, AuditService audit, ApplicationEventPublisher events, Clock clock) {
+			RefundRepository refunds, AuditService audit, ApplicationEventPublisher events,
+			CounterLocks counterLocks, Clock clock) {
 		this.tickets = tickets;
 		this.allocations = allocations;
 		this.refunds = refunds;
 		this.audit = audit;
 		this.events = events;
+		this.counterLocks = counterLocks;
 		this.clock = clock;
 	}
 
@@ -50,6 +54,10 @@ public class CancellationService {
 		}
 		if (note != null && note.isEmpty()) {
 			note = null;
+		}
+		if (user.counterId() != null) {
+			// Before the clock is read: a closing that commits first must not see a refund stamped inside its period.
+			counterLocks.lockShared(user.counterId());
 		}
 		Instant now = clock.instant();
 		if ("CANCELLED".equals(ticket.status())) {

@@ -3,6 +3,7 @@ package com.busfleet.tms.booking;
 import com.busfleet.tms.audit.AuditAction;
 import com.busfleet.tms.audit.AuditService;
 import com.busfleet.tms.booking.events.TicketSold;
+import com.busfleet.tms.cash.CounterLocks;
 import com.busfleet.tms.common.ApiException;
 import com.busfleet.tms.common.ErrorCode;
 import com.busfleet.tms.identity.CurrentUser;
@@ -39,11 +40,12 @@ public class TicketService {
 	private final FareService fares;
 	private final AuditService audit;
 	private final ApplicationEventPublisher events;
+	private final CounterLocks counterLocks;
 	private final Clock clock;
 
 	public TicketService(SeatService seats, SeatAllocationRepository allocations, TicketRepository tickets,
 			TicketNumbers numbers, MasterDataRepository masterData, FareService fares, AuditService audit,
-			ApplicationEventPublisher events, Clock clock) {
+			ApplicationEventPublisher events, CounterLocks counterLocks, Clock clock) {
 		this.seats = seats;
 		this.allocations = allocations;
 		this.tickets = tickets;
@@ -52,6 +54,7 @@ public class TicketService {
 		this.fares = fares;
 		this.audit = audit;
 		this.events = events;
+		this.counterLocks = counterLocks;
 		this.clock = clock;
 	}
 
@@ -63,6 +66,10 @@ public class TicketService {
 		}
 		String phone = PhoneNumbers.normalise(req.passengerPhone());
 		CurrentUser user = CurrentUser.get();
+		if (user.counterId() != null) {
+			// Before the clock is read: a closing that commits first must not see a sale stamped inside its period.
+			counterLocks.lockShared(user.counterId());
+		}
 		Instant now = clock.instant();
 
 		UUID allocationId;
