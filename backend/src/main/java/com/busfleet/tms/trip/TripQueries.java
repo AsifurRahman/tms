@@ -2,7 +2,7 @@ package com.busfleet.tms.trip;
 
 import com.busfleet.tms.common.ApiException;
 import com.busfleet.tms.common.ErrorCode;
-import com.busfleet.tms.identity.CurrentUser;
+import com.busfleet.tms.tenant.TenantContext;
 import com.busfleet.tms.masterdata.Bus;
 import com.busfleet.tms.masterdata.BusType;
 import com.busfleet.tms.masterdata.MasterDataRepository;
@@ -43,13 +43,13 @@ public class TripQueries {
 		Instant to = date.plusDays(1).atStartOfDay(DHAKA).toInstant();
 		return jdbc.sql("""
 				select t.id, r.name as route_name, t.departs_at, b.registration_no, b.bus_type, t.status,
-				       (select count(*) from seat s where s.layout_id = b.layout_id) as seats_total
+				       (select count(*) from seat s where s.layout_id = b.layout_id and s.tenant_id = :tenantId) as seats_total
 				from trip t
 				join route r on r.id = t.route_id
 				join bus b on b.id = t.bus_id
 				where t.tenant_id = :tenantId and t.departs_at >= :from and t.departs_at < :to
 				order by t.departs_at, t.id""")
-				.param("tenantId", CurrentUser.get().tenantId())
+				.param("tenantId", TenantContext.required())
 				.param("from", Timestamp.from(from))
 				.param("to", Timestamp.from(to))
 				.query((rs, n) -> new TripSummary(rs.getObject("id", UUID.class), rs.getString("route_name"),
@@ -64,7 +64,7 @@ public class TripQueries {
 				select id, route_id, bus_id, departs_at, driver_staff_id, supervisor_staff_id, status
 				from trip where id = :id and tenant_id = :tenantId""")
 				.param("id", tripId)
-				.param("tenantId", CurrentUser.get().tenantId())
+				.param("tenantId", TenantContext.required())
 				.query((rs, n) -> new Trip(rs.getObject("id", UUID.class), rs.getObject("route_id", UUID.class),
 						rs.getObject("bus_id", UUID.class), rs.getTimestamp("departs_at").toInstant(),
 						rs.getObject("driver_staff_id", UUID.class), rs.getObject("supervisor_staff_id", UUID.class),
@@ -72,11 +72,11 @@ public class TripQueries {
 				.optional()
 				.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Trip not found"));
 		String routeName = jdbc.sql("select name from route where id = :id and tenant_id = :tenantId")
-				.param("id", trip.routeId()).param("tenantId", CurrentUser.get().tenantId())
+				.param("id", trip.routeId()).param("tenantId", TenantContext.required())
 				.query(String.class).single();
 		Bus bus = masterData.bus(trip.busId());
 		var layout = jdbc.sql("select rows, cols from seat_layout where id = :id and tenant_id = :tenantId")
-				.param("id", bus.layoutId()).param("tenantId", CurrentUser.get().tenantId())
+				.param("id", bus.layoutId()).param("tenantId", TenantContext.required())
 				.query((rs, n) -> new int[] { rs.getInt("rows"), rs.getInt("cols") }).single();
 		List<TripDetail.StopInfo> stops = masterData.stops(trip.routeId()).stream()
 				.map(s -> new TripDetail.StopInfo(s.seq(), s.stopName(), s.stopNameBn(),

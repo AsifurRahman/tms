@@ -2,6 +2,7 @@ package com.busfleet.tms.masterdata;
 
 import com.busfleet.tms.common.ApiException;
 import com.busfleet.tms.common.ErrorCode;
+import com.busfleet.tms.tenant.TenantContext;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -21,8 +22,8 @@ public class FareService {
 	public long fare(UUID routeId, BusType type, int fromSeq, int toSeq) {
 		return jdbc.sql("""
 				select amount_poisha from fare
-				where route_id = :route and bus_type = :type and from_seq = :from and to_seq = :to""")
-				.param("route", routeId).param("type", type.name()).param("from", fromSeq).param("to", toSeq)
+				where tenant_id = :tenantId and route_id = :route and bus_type = :type and from_seq = :from and to_seq = :to""")
+				.param("tenantId", TenantContext.required()).param("route", routeId).param("type", type.name()).param("from", fromSeq).param("to", toSeq)
 				.query(Long.class).optional()
 				.orElseThrow(() -> new ApiException(ErrorCode.INVALID_SEGMENT,
 						"No fare for stops " + fromSeq + " to " + toSeq));

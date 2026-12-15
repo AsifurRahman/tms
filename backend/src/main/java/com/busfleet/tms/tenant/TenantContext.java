@@ -20,6 +20,11 @@ public final class TenantContext {
 		return Optional.ofNullable(CURRENT.get());
 	}
 
+	/** The current tenant, or an {@link IllegalStateException} when none is set (never query unfiltered). */
+	public static UUID required() {
+		return current().orElseThrow(() -> new IllegalStateException("No tenant in context"));
+	}
+
 	public static void clear() {
 		CURRENT.remove();
 	}
