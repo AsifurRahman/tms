@@ -15,6 +15,7 @@ class PhoneNumbersTest {
 		assertThat(PhoneNumbers.normalise("8801712345678")).isEqualTo("01712345678");
 		assertThat(PhoneNumbers.normalise("017-1234-5678")).isEqualTo("01712345678");
 		assertThat(PhoneNumbers.normalise(" 01712 345678 ")).isEqualTo("01712345678");
+		assertThat(PhoneNumbers.normalise("\u09E6\u09E7\u09ED\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC\u09ED\u09EE")).isEqualTo("01712345678");
 	}
 
 	@Test

@@ -12,8 +12,17 @@ public final class PhoneNumbers {
 	private PhoneNumbers() {
 	}
 
+	/** A Bangla keyboard sends U+09E6..U+09EF; map them to 0-9 before validating. */
+	private static String asciiDigits(String s) {
+		StringBuilder out = new StringBuilder(s.length());
+		for (char c : s.toCharArray()) {
+			out.append(c >= '\u09E6' && c <= '\u09EF' ? (char) ('0' + (c - '\u09E6')) : c);
+		}
+		return out.toString();
+	}
+
 	public static String normalise(String raw) {
-		String s = raw == null ? "" : raw.replaceAll("[\\s-]", "");
+		String s = raw == null ? "" : asciiDigits(raw).replaceAll("[\\s-]", "");
 		if (s.startsWith("+880")) {
 			s = "0" + s.substring(4);
 		}
