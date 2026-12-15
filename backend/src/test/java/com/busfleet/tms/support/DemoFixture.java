@@ -18,6 +18,7 @@ public final class DemoFixture {
 	}
 
 	public static DemoSeeder seeder() {
+		TrackingTaskExecutor.awaitIdle();
 		return new DemoSeeder(TestDatabase.ownerDataSource(), PasswordEncoderFactories.createDelegatingPasswordEncoder());
 	}
 

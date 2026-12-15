@@ -31,4 +31,10 @@ public class TestInfrastructure {
 		return new MutableClock(Instant.parse("2026-12-16T00:00:00Z"));
 	}
 
+	/** Replaces Boot's application executor (it backs off when any Executor bean exists) with a tracked one. */
+	@Bean
+	TrackingTaskExecutor applicationTaskExecutor() {
+		return new TrackingTaskExecutor();
+	}
+
 }

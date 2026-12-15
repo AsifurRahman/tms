@@ -2,7 +2,8 @@ package com.busfleet.tms.support;
 
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 
@@ -35,7 +36,7 @@ public final class TestDatabase {
 	public static synchronized DataSource ownerDataSource() {
 		start();
 		if (ownerDataSource == null) {
-			ownerDataSource = new DriverManagerDataSource(url(), OWNER_USER, OWNER_PASSWORD);
+			ownerDataSource = pooledOwner();
 		}
 		return ownerDataSource;
 	}
@@ -46,6 +47,17 @@ public final class TestDatabase {
 			ownerJdbc = JdbcClient.create(ownerDataSource());
 		}
 		return ownerJdbc;
+	}
+
+	/** Small pool, built once: a fresh TCP+SCRAM connection per statement exhausts ephemeral ports on Windows. */
+	private static DataSource pooledOwner() {
+		HikariConfig config = new HikariConfig();
+		config.setJdbcUrl(url());
+		config.setUsername(OWNER_USER);
+		config.setPassword(OWNER_PASSWORD);
+		config.setMaximumPoolSize(2);
+		config.setPoolName("test-owner");
+		return new HikariDataSource(config);
 	}
 
 	private static void start() {
