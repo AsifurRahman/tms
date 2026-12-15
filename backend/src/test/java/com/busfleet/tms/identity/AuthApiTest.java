@@ -99,8 +99,7 @@ class AuthApiTest {
 	@Test
 	void accessTokenIsAcceptedByTheApi() {
 		String token = new TestAuth(port).login(PHONE);
-		// no /api/v1/trips controller yet: an authenticated request gets past security and reaches routing (404)
-		assertThat(get("/api/v1/trips", token).status()).isEqualTo(404);
+		assertThat(get("/api/v1/trips", token).status()).isEqualTo(200);
 	}
 
 	@Test
