@@ -10,6 +10,8 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
 @TestConfiguration(proxyBeanMethods = false)
 public class TestInfrastructure {
 
+	static final String TEST_JWT_SECRET = "test-only-secret-0123456789-0123456789-0123456789-abcdef";
+
 	@Bean
 	DynamicPropertyRegistrar databaseProperties() {
 		return registry -> {
@@ -18,6 +20,7 @@ public class TestInfrastructure {
 			registry.add("spring.datasource.password", () -> TestDatabase.APP_PASSWORD);
 			registry.add("spring.flyway.user", () -> TestDatabase.OWNER_USER);
 			registry.add("spring.flyway.password", () -> TestDatabase.OWNER_PASSWORD);
+			registry.add("tms.jwt.secret", () -> TEST_JWT_SECRET);
 		};
 	}
 
