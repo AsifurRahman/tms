@@ -7,18 +7,22 @@ import com.busfleet.tms.identity.Role;
 import com.busfleet.tms.tenant.TenantContext;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Builds the departure sheet in three queries: trip header, sold lines, and seats with their sold segments. */
+/** Builds the departure sheet in four queries: trip header, sold lines, stop count, and seats with their sold segments. */
 @Service
 @Transactional(readOnly = true)
 public class DepartureSheetService {
+
+	private record SoldLine(UUID counterId, DepartureSheet.Line line) {
+	}
 
 	private record Header(String routeName, java.time.Instant departsAt, String registrationNo, UUID routeId,
 			UUID layoutId, String driverName, String supervisorName) {
@@ -54,9 +58,10 @@ public class DepartureSheetService {
 						rs.getString("supervisor_name")))
 				.optional().orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Trip not found"));
 
-		List<DepartureSheet.Line> lines = jdbc.sql("""
-				select tk.seat_no, tk.passenger_name, tk.passenger_phone, bs.stop_name as boarding_stop,
-				       ds.stop_name as dropping_stop, c.name as counter_name, tk.fare_poisha
+		List<SoldLine> sold = jdbc.sql("""
+				select tk.sold_by_counter as counter_id, tk.seat_no, tk.passenger_name, tk.passenger_phone,
+				       bs.stop_name as boarding_stop, ds.stop_name as dropping_stop, c.name as counter_name,
+				       tk.fare_poisha
 				from ticket tk
 				join seat_allocation sa on sa.id = tk.allocation_id and sa.tenant_id = :tenantId
 				join seat s on s.seat_no = tk.seat_no and s.layout_id = :layoutId and s.tenant_id = :tenantId
@@ -67,22 +72,29 @@ public class DepartureSheetService {
 				order by s.row_no, s.col_no, tk.from_seq""")
 				.param("tripId", tripId).param("tenantId", tenant).param("layoutId", h.layoutId())
 				.param("routeId", h.routeId())
-				.query((rs, n) -> new DepartureSheet.Line(rs.getString("seat_no"), rs.getString("passenger_name"),
-						rs.getString("passenger_phone"), rs.getString("boarding_stop"),
-						rs.getString("dropping_stop"), rs.getString("counter_name"), rs.getLong("fare_poisha")))
+				.query((rs, n) -> new SoldLine(rs.getObject("counter_id", UUID.class),
+						new DepartureSheet.Line(rs.getString("seat_no"), rs.getString("passenger_name"),
+								rs.getString("passenger_phone"), rs.getString("boarding_stop"),
+								rs.getString("dropping_stop"), rs.getString("counter_name"),
+								rs.getLong("fare_poisha"))))
 				.list();
+		List<DepartureSheet.Line> lines = sold.stream().map(SoldLine::line).toList();
 
-		Map<String, long[]> totals = new TreeMap<>();
+		// Grouped by counter id; tickets with no counter form one bucket (null name), listed last.
+		Map<UUID, long[]> totals = new HashMap<>();
+		Map<UUID, String> names = new HashMap<>();
 		long totalFare = 0;
-		for (DepartureSheet.Line l : lines) {
-			long[] t = totals.computeIfAbsent(String.valueOf(l.counterName()), k -> new long[2]);
+		for (SoldLine s : sold) {
+			long[] t = totals.computeIfAbsent(s.counterId(), k -> new long[2]);
 			t[0]++;
-			t[1] += l.farePoisha();
-			totalFare += l.farePoisha();
+			t[1] += s.line().farePoisha();
+			names.put(s.counterId(), s.line().counterName());
+			totalFare += s.line().farePoisha();
 		}
 		List<DepartureSheet.CounterTotal> byCounter = new ArrayList<>();
-		totals.forEach((name, t) -> byCounter.add(new DepartureSheet.CounterTotal(name, (int) t[0], t[1])));
-
+		totals.forEach((id, t) -> byCounter.add(new DepartureSheet.CounterTotal(names.get(id), (int) t[0], t[1])));
+		byCounter.sort(Comparator.comparing(DepartureSheet.CounterTotal::counterName,
+				Comparator.nullsLast(Comparator.naturalOrder())));
 		return new DepartureSheet(tripId, h.routeName(), h.departsAt(), h.registrationNo(), h.driverName(),
 				h.supervisorName(), clock.instant(), lines, byCounter, emptySegments(tripId, h, tenant),
 				lines.size(), totalFare);
@@ -91,7 +103,7 @@ public class DepartureSheetService {
 	private int emptySegments(UUID tripId, Header h, UUID tenant) {
 		int stopCount = jdbc.sql("select max(seq) from route_stop where route_id = :routeId and tenant_id = :tenantId")
 				.param("routeId", h.routeId()).param("tenantId", tenant).query(Integer.class).single();
-		Map<String, List<Segment>> soldBySeat = new java.util.HashMap<>();
+		Map<String, List<Segment>> soldBySeat = new HashMap<>();
 		jdbc.sql("""
 				select seat_no, from_seq, to_seq from seat_allocation
 				where trip_id = :tripId and tenant_id = :tenantId and status = 'SOLD'""")

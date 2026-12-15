@@ -6,6 +6,7 @@ import com.busfleet.tms.support.DemoFixture;
 import com.busfleet.tms.support.IntegrationTest;
 import com.busfleet.tms.support.MutableClock;
 import com.busfleet.tms.support.TestAuth;
+import com.busfleet.tms.support.TestDatabase;
 import com.jayway.jsonpath.JsonPath;
 import java.time.Duration;
 import java.util.List;
@@ -108,7 +109,29 @@ class DepartureSheetTest {
 
 	@Test
 	void unknownTripIs404() {
-		assertThat(get("/api/v1/trips/" + UUID.randomUUID() + "/departure-sheet", DHAKA).status()).isEqualTo(404);
+		Reply r = get("/api/v1/trips/" + UUID.randomUUID() + "/departure-sheet", DHAKA);
+		assertThat(r.status()).isEqualTo(404);
+		assertThat(r.<String>json("$.code")).isEqualTo("NOT_FOUND");
+	}
+
+	@Test
+	void ticketWithoutCounterIsItsOwnLastBucket() {
+		String id = sell("A1", 1, 4, DHAKA);
+		sell("A2", 1, 4, CUMILLA);
+		TestDatabase.ownerJdbc().sql("update ticket set sold_by_counter = null where id = :id")
+				.param("id", UUID.fromString(id)).update();
+		Reply r = get(sheetUri(), DHAKA);
+		assertThat(r.<List<String>>json("$.totalsByCounter[*].counterName")).containsExactly("Cumilla", null);
+		assertThat(r.<Integer>json("$.totalsByCounter[1].tickets")).isEqualTo(1);
+		assertThat(r.<Number>json("$.totalsByCounter[1].farePoisha").longValue()).isEqualTo(60000);
+		assertThat(r.<String>json("$.lines[0].counterName")).isNull();
+	}
+
+	@Test
+	void otherTenantTripIs404() {
+		Reply r = get(sheetUri(), "01800000001");
+		assertThat(r.status()).isEqualTo(404);
+		assertThat(r.<String>json("$.code")).isEqualTo("NOT_FOUND");
 	}
 
 	private String sheetUri() {
