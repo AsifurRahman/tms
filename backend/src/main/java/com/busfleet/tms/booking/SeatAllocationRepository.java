@@ -26,6 +26,17 @@ public class SeatAllocationRepository {
 		this.jdbc = jdbc;
 	}
 
+	/**
+	 * Serialises writers on one seat for the rest of the transaction. Without it two overlapping inserts can each
+	 * wait on the other's exclusion-constraint check and PostgreSQL aborts one with a deadlock (a 5xx) instead of
+	 * the clean SEAT_TAKEN conflict. The constraint remains the source of truth; this only orders the writers.
+	 */
+	public void lockSeat(UUID tripId, String seatNo) {
+		jdbc.sql("select pg_advisory_xact_lock(hashtextextended(:key, 0))")
+				.param("key", TenantContext.required() + "/" + tripId + "/" + seatNo)
+				.query().singleRow();
+	}
+
 	/** Marks this seat's lapsed holds EXPIRED so they cannot block a new insert. */
 	public int expireStaleHolds(UUID tripId, String seatNo, Instant now) {
 		return jdbc.sql("""

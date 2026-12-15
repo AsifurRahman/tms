@@ -88,6 +88,7 @@ public class SeatService {
 
 	/** Frees lapsed holds on the seat, then inserts; an overlap surfaces as 23P01 and maps to SEAT_TAKEN. */
 	UUID allocate(Validated v, String seatNo, Segment seg, String status, Instant expiresAt) {
+		allocations.lockSeat(v.trip().id(), seatNo);
 		allocations.expireStaleHolds(v.trip().id(), seatNo, v.now());
 		UUID id = UUID.randomUUID();
 		allocations.insert(id, v.trip().id(), seatNo, seg, status, v.user().userId(), expiresAt, v.now());
