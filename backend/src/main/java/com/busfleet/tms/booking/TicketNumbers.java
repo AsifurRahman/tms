@@ -2,6 +2,7 @@ package com.busfleet.tms.booking;
 
 import com.busfleet.tms.tenant.TenantContext;
 import com.busfleet.tms.tenant.TenantRepository;
+import java.util.Locale;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -28,6 +29,11 @@ public class TicketNumbers {
 				.param("tenantId", TenantContext.required())
 				.query(Long.class).optional()
 				.orElseThrow(() -> new IllegalStateException("No ticket sequence for tenant"));
-		return tenants.current().ticketPrefix() + "-" + String.format("%06d", n);
+		return format(tenants.current().ticketPrefix(), n);
+	}
+
+	/** Locale-independent: a Bengali default locale must not produce Bengali digits. */
+	static String format(String prefix, long n) {
+		return prefix + "-" + String.format(Locale.ROOT, "%06d", n);
 	}
 }
