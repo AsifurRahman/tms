@@ -9,11 +9,13 @@
 // Stands in for: PUT   /api/v1/setup/users/{id}                      (proposed)
 // Stands in for: PATCH /api/v1/setup/users/{id} {active}             (proposed; no delete: tickets and audit reference users)
 // Stands in for: POST  /api/v1/setup/users/{id}/reset-password       (proposed) returns a one-time temporary password
-// Stands in for: GET   /api/v1/setup/policy                          (proposed) cancellation_policy rows + tenant settings
+// Stands in for: GET   /api/v1/setup/crew                            (proposed) drivers and supervisors (crew_member)
+// Stands in for: POST  /api/v1/setup/crew, PUT /api/v1/setup/crew/{id}, PATCH .../{id} {active}   (proposed)
+// Stands in for: GET   /api/v1/setup/policy                         (proposed) cancellation_policy rows + tenant settings
 // Stands in for: PUT   /api/v1/setup/policy                          (proposed)
 import type { Uuid } from '../../types'
 import { PHONE_RE, SetupError, delay, invalid, load, newId, notFound, update } from './storage'
-import type { OperatorProfile, SetupCounter, SetupPolicy, StaffUser } from './types'
+import type { CrewMember, OperatorProfile, SetupCounter, SetupPolicy, StaffUser } from './types'
 
 /** FAKE org setup: operator profile, counters, users (staff logins) and policy. Persisted in localStorage. */
 
@@ -67,7 +69,10 @@ export async function updateCounter(id: Uuid, input: CounterInput): Promise<Setu
   return delay(updated)
 }
 
-/** Deactivating a counter does not touch its users (the UI should warn if active countermen are assigned). */
+/**
+ * Deactivating a counter does not touch its users: its countermen stay assigned but cannot log in until moved to an
+ * active counter (owner decision 13). FAKE: nothing really blocks the login; the backend login must check counter.active.
+ */
 export async function setCounterActive(id: Uuid, active: boolean): Promise<SetupCounter> {
   const c = load('counters').find((x) => x.id === id)
   if (!c) notFound('Counter', 'কাউন্টার')
@@ -158,6 +163,52 @@ export async function resetUserPassword(id: Uuid): Promise<UserWithPassword> {
   return delay({ user: updated, tempPassword: tempPassword() })
 }
 
+// ---------- crew (drivers and supervisors, owner decision 6) ----------
+
+export type CrewInput = Omit<CrewMember, 'id'>
+
+function validateCrew(c: CrewInput, others: CrewMember[]): void {
+  if (!c.name.trim() || !c.nameBn.trim()) invalid('name', 'Name in Bangla and English is required', 'বাংলা ও ইংরেজি নাম দিন')
+  if (c.role !== 'DRIVER' && c.role !== 'SUPERVISOR') invalid('role', 'Choose driver or supervisor', 'চালক না সুপারভাইজার বাছুন')
+  if (!PHONE_RE.test(c.phone)) invalid('phone', 'Phone: 11 digits starting with 01', 'মোবাইল নম্বর: ০১ দিয়ে শুরু ১১ সংখ্যা')
+  if (others.some((o) => o.phone === c.phone))
+    throw new SetupError('DUPLICATE', 'This phone number is already used by another crew member', 'এই নম্বর আরেকজন ক্রুর', 'phone')
+  if (c.role === 'DRIVER' && !(c.licenseNo ?? '').trim()) invalid('licenseNo', 'A driver needs a licence number', 'চালকের লাইসেন্স নম্বর দিন')
+}
+
+function normalizeCrew(c: CrewInput): CrewInput {
+  return { ...c, name: c.name.trim(), nameBn: c.nameBn.trim(), licenseNo: c.role === 'DRIVER' ? (c.licenseNo ?? '').trim() : null }
+}
+
+export async function listCrew(): Promise<CrewMember[]> {
+  return delay(load('crew'))
+}
+
+export async function createCrew(input: CrewInput): Promise<CrewMember> {
+  validateCrew(input, load('crew'))
+  const created: CrewMember = { ...normalizeCrew(input), id: newId() }
+  update('crew', (all) => [...all, created])
+  return delay(created)
+}
+
+export async function updateCrew(id: Uuid, input: CrewInput): Promise<CrewMember> {
+  const all = load('crew')
+  if (!all.some((c) => c.id === id)) notFound('Crew member', 'ক্রু সদস্য')
+  validateCrew(input, all.filter((c) => c.id !== id))
+  const updated: CrewMember = { ...normalizeCrew(input), id }
+  update('crew', (cs) => cs.map((c) => (c.id === id ? updated : c)))
+  return delay(updated)
+}
+
+/** No delete: old departure sheets and schedules refer to crew. Schedules keep a deactivated member until changed. */
+export async function setCrewActive(id: Uuid, active: boolean): Promise<CrewMember> {
+  const c = load('crew').find((x) => x.id === id)
+  if (!c) notFound('Crew member', 'ক্রু সদস্য')
+  const updated = { ...c, active }
+  update('crew', (all) => all.map((x) => (x.id === id ? updated : x)))
+  return delay(updated)
+}
+
 // ---------- policy ----------
 
 export async function getPolicy(): Promise<SetupPolicy> {
@@ -177,6 +228,8 @@ export async function updatePolicy(input: SetupPolicy): Promise<SetupPolicy> {
     if (!Number.isInteger(b.refundPercent) || b.refundPercent < 0 || b.refundPercent > 100)
       invalid(f, 'Refund % must be 0-100', 'ফেরতের হার ০-১০০% হতে হবে')
     if (!Number.isInteger(b.minMinutesBefore) || b.minMinutesBefore < 0) invalid(f, 'Hours must be 0 or more', 'ঘণ্টা ০ বা বেশি হতে হবে')
+    // owner decision 16: whole hours only
+    if (b.minMinutesBefore % 60 !== 0) invalid(f, 'Refund bands use whole hours only', 'ফেরতের ধাপ শুধু পূর্ণ ঘণ্টায় হবে')
     const expectedMax = i === 0 ? null : bands[i - 1].minMinutesBefore
     if (b.maxMinutesBefore !== expectedMax) invalid(f, 'Bands must follow each other without gaps', 'ধাপগুলোর মাঝে ফাঁক বা মিল থাকা চলবে না')
     if (i > 0 && b.minMinutesBefore === bands[i - 1].minMinutesBefore) invalid(f, 'Two bands start at the same time', 'দুটি ধাপ একই সময়ে শুরু')

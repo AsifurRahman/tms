@@ -47,3 +47,11 @@ One dashboard refresh = **2 + 2·T + C requests** (T trips, C counters): trips +
 - Should a closing that was short then corrected still count as a mismatch? (Now: the corrected difference decides.)
 - Is a short of a few taka worth red, or should there be a tolerance (e.g. under ৳10 = amber)?
 - Should the manager see the same dashboard as the owner, or only some counters/routes?
+
+## Adjustments after the owner decisions
+- **"Today's sales" = money taken today (18)**, by sale time, whatever the travel date. Label: "Today's sales (money taken today)". Computed from the same numbers Cash uses: per counter, closings that ended that day (non-superseded, net) + the open shift's position. **Net = that total** and **sales = net + refunds paid**, so net = sales - refunds with no double subtraction (the old trip-based gross minus shift-based refunds is gone). Per-counter bars use the same money.
+- Limits (backend gap): a closing has only the net (sales - refunds), so refunds inside already closed shifts are not split out: "refunds" shows only the open shift's refunds, and "sales" is understated by refunds paid in closed shifts (net is exact). A shift that started yesterday and closed today counts fully today. Needs `GET /api/v1/dashboard?date=` with totals by `ticket.sold_at` / `refund.created_at` (see proposal above).
+- "Tickets" on the hero card is now explicitly "tickets on today's trips" (travel-date view, from the departure sheets), not tickets sold today.
+- **Manager sees all counters (12)**: cash and sales use every counter of the tenant for both OWNER and MANAGER; the backend allows both roles. Checked against the endpoint rules (`CashService.position` / `closingsOn`).
+- **Shortfall tolerance (17)**: closings short by more than the setup tolerance are red and counted as mismatches; smaller shortfalls are grey. The counterman's shortfall reason (fake, see Cash notes) shows under the closing.
+- Resolved open question: tolerance exists now (setup policy, default 0).

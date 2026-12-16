@@ -13,6 +13,7 @@ import {
   TextAreaField,
   TextField,
   setupSharedStrings,
+  useCanEditSetup,
   useFieldError,
   useSetupErrorMessage,
   useSetupMutation,
@@ -37,6 +38,7 @@ export function SetupOperatorPage() {
 function OperatorForm({ initial }: { initial: OperatorProfile }) {
   const s = useStrings(setupOrgStrings)
   const k = useStrings(setupSharedStrings)
+  const canEdit = useCanEditSetup()
   const [v, setV] = useState<OperatorProfile>(initial)
   const [savedAt, setSavedAt] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -58,7 +60,7 @@ function OperatorForm({ initial }: { initial: OperatorProfile }) {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-      <div className="space-y-4">
+      <fieldset disabled={!canEdit} className="min-w-0 space-y-4 border-0 p-0">
         <SetupSection title={s.secIdentity}>
           <FormGrid cols={2}>
             <TextField label={s.nameBn} required value={v.nameBn} onChange={(x) => set('nameBn', x)} error={fe('name')} />
@@ -113,7 +115,7 @@ function OperatorForm({ initial }: { initial: OperatorProfile }) {
         </SetupSection>
 
         <SetupErrorText error={save.error && !['name', 'ticketPrefix', 'phone', 'smsSenderName'].includes((save.error as { field?: string }).field ?? '') ? save.error : null} />
-        <div className="flex items-center gap-3">
+        {canEdit && <div className="flex items-center gap-3">
           <Button
             disabled={save.isPending}
             onClick={() => save.mutate(v, { onSuccess: (p) => { setV(p); setSavedAt(true) } })}
@@ -121,8 +123,8 @@ function OperatorForm({ initial }: { initial: OperatorProfile }) {
             {save.isPending ? k.saving : s.saveProfile}
           </Button>
           {savedAt && <span className="text-sm text-emerald-700">{k.saved}</span>}
-        </div>
-      </div>
+        </div>}
+      </fieldset>
 
       <aside className="lg:sticky lg:top-4 lg:self-start">
         <SetupSection title={s.preview}>

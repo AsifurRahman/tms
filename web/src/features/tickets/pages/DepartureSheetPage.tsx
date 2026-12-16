@@ -11,8 +11,11 @@ import { common } from '../../../i18n/common'
 import { useStrings } from '../../../i18n/strings'
 import { to } from '../../../routes'
 import { PrintStyle } from '../components/PrintStyle'
+import { crewForTrip } from '../crew'
 import { counterBn, paperFmt as p, stopBn } from '../lib'
 import { paperBn as t, ticketsStrings } from '../strings'
+
+const BLANK = '\u00a0'.repeat(1) + '_'.repeat(22)
 
 const css = `
 @page { size: A4; margin: 12mm; }
@@ -29,6 +32,7 @@ const css = `
 .sheet thead { display: table-header-group; }
 .sheet tr { break-inside: avoid; }
 .sheet .meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1mm 6mm; margin-top: 3mm; }
+  .sheet .blank { color: #666; letter-spacing: 0; }
 .sheet .meta div span:first-child { color: #444; }
 .sheet .sign { display: flex; justify-content: space-between; gap: 20mm; margin-top: 18mm; break-inside: avoid; }
 .sheet .sign div { flex: 1; border-top: 0.3mm solid #000; padding-top: 1mm; text-align: center; }
@@ -102,6 +106,10 @@ export function DepartureSheetPage() {
 function SheetPaper({ sheet, trip, operatorName }: { sheet: DepartureSheet; trip: TripDetail | undefined; operatorName: string }) {
   const stops = trip?.stops
   const d = p.digits
+  // crew from the setup store (decision 6); no match -> the backend's names, else blank lines to fill by hand
+  const crew = crewForTrip(sheet.routeName, sheet.departsAt)
+  const driverName = crew ? crew.driver : sheet.driverName
+  const supervisorName = crew ? crew.supervisor : sheet.supervisorName
   const routeBn = stops && stops.length > 1 ? `${stops[0].nameBn} – ${stops[stops.length - 1].nameBn}` : sheet.routeName
   const seatsWithPassengers = new Set(sheet.lines.map((l) => l.seatNo)).size
 
@@ -145,18 +153,16 @@ function SheetPaper({ sheet, trip, operatorName }: { sheet: DepartureSheet; trip
           <b>{sheet.busRegistrationNo}</b>
           {trip && ` (${t[`busType_${trip.bus.busType}`]})`}
         </div>
-        {sheet.driverName && (
-          <div>
-            <span>{t.driver}: </span>
-            {sheet.driverName}
-          </div>
-        )}
-        {sheet.supervisorName && (
-          <div>
-            <span>{t.supervisor}: </span>
-            {sheet.supervisorName}
-          </div>
-        )}
+        <div>
+          <span>{t.driver}: </span>
+          {driverName ? <b>{driverName}</b> : <span className="blank">{BLANK}</span>}
+          {crew && <DemoBadge />}
+        </div>
+        <div>
+          <span>{t.supervisor}: </span>
+          {supervisorName ? <b>{supervisorName}</b> : <span className="blank">{BLANK}</span>}
+          {crew && <DemoBadge />}
+        </div>
         <div>
           <span>{t.seatsWithPassengers}: </span>
           <b>{d(String(seatsWithPassengers))}</b>
@@ -272,7 +278,7 @@ function SheetPaper({ sheet, trip, operatorName }: { sheet: DepartureSheet; trip
         <div>{t.counterSign}</div>
         <div>
           {t.supervisorSign}
-          {sheet.supervisorName ? ` (${sheet.supervisorName})` : ''}
+          {supervisorName ? ` (${supervisorName})` : ''}
         </div>
       </div>
     </div>

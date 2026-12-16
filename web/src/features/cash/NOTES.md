@@ -15,3 +15,8 @@
 ## Open questions
 - Should a counterman be allowed to close with a zero/very large difference without a reason note?
 - Should the receipt show a signature line / counterman name?
+
+## Adjustments after the owner decisions
+- **Shortfall tolerance (17)**: read from the setup store (`getPolicy().cashShortfallTolerancePoisha`, default 0; stands in for `GET /api/v1/setup/policy`). A shortfall larger than the tolerance is red and the counterman must write a reason (min 3 characters) before closing; a shortfall within tolerance is grey with a hint. The same rule colours the closings table and the receipt.
+- **Reason note is FAKE** (`saveClosingNote` in `api/fake/dashboard.ts`, localStorage per browser, DemoBadge). Stands in for `POST /api/v1/cash/closings {actualPoisha, note}` and `CashClosing.note`. **Backend gap: closing has no note column; backend must also enforce "note required when short > tolerance".**
+- Manager (01700000002) sees every counter's cash through the dashboard (backend allows `cash/position?counterId=` and `cash/closings?date=` for MANAGER); `/counter/cash` stays a counterman screen.

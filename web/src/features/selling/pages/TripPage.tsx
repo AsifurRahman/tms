@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { isApiError } from '../../../api/errors'
-import { getSeatMap, getTrip, holdSeat, qk, releaseHold, sellTicket } from '../../../api/endpoints'
+import { cancelTicket, getSeatMap, getTrip, holdSeat, qk, releaseHold, sellTicket } from '../../../api/endpoints'
 import { fakeSegmentFare } from '../../../api/fake/selling'
 import type { SeatState, Ticket, TripDetail } from '../../../api/types'
 import { useSessionInfo } from '../../../auth/AuthProvider'
@@ -31,6 +31,19 @@ export function TripPage() {
 }
 
 type Flash = { kind: 'error' | 'info'; text: string } | null
+
+type SellOutcome =
+  | { kind: 'ok'; list: LocalHold[]; sold: Ticket[] }
+  | { kind: 'blocked'; list: LocalHold[]; failed: string[]; error: null }
+  | { kind: 'failed'; list: LocalHold[]; failed: string[]; error: unknown; rolledBack: string[]; rollbackProblem: string[]; stillSold?: Ticket[] }
+
+interface BatchFail {
+  failed: string[]
+  kept: string[]
+  rolledBack: string[]
+  rollbackProblem: string[]
+  reason: string
+}
 
 function TripScreen({ trip }: { trip: TripDetail }) {
   const s = useStrings(sellingStrings)
@@ -114,6 +127,7 @@ function TripScreen({ trip }: { trip: TripDetail }) {
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
+  const [batchFail, setBatchFail] = useState<BatchFail | null>(null)
   const [soldBatch, setSoldBatch] = useState<{ tickets: Ticket[]; total: number } | null>(null)
 
   // ---- actions ----
@@ -146,47 +160,80 @@ function TripScreen({ trip }: { trip: TripDetail }) {
     [remove, refreshSeats, errText],
   )
 
+  /**
+   * Multi-seat sale is ALL OR NOTHING (owner decision 15). The backend sells one seat per call (no atomic multi-seat
+   * endpoint), so the batch is simulated: 1) re-read the seat map and check EVERY hold is still mine and not about to
+   * expire; if one is not, nothing is sold. 2) sell one by one; if one still fails (a race), cancel the ones already
+   * sold in this batch. See NOTES.md for the backend gap.
+   */
   const sell = useMutation({
-    mutationFn: async (v: { name: string; phone: string; list: LocalHold[] }) => {
+    mutationFn: async (v: { name: string; phone: string; list: LocalHold[] }): Promise<SellOutcome> => {
+      if (v.list.length > 1) {
+        const fresh = await getSeatMap(trip.id, fromSeq, toSeq)
+        const fresh_ = Object.fromEntries(fresh.seats.map((x) => [x.seatNo, x.state]))
+        const lost = v.list.filter(
+          (h) => fresh_[h.seatNo] !== 'HELD_BY_ME' || new Date(h.expiresAt).getTime() - Date.now() < 3000,
+        )
+        if (lost.length) return { kind: 'blocked', list: v.list, failed: lost.map((h) => h.seatNo), error: null }
+      }
       const sold: Ticket[] = []
-      try {
-        for (const h of v.list) {
+      for (const h of v.list) {
+        try {
           sold.push(
-            await sellTicket({
-              allocationId: h.allocationId,
-              passengerName: v.name,
-              passengerPhone: v.phone || undefined,
-            }),
+            await sellTicket({ allocationId: h.allocationId, passengerName: v.name, passengerPhone: v.phone || undefined }),
           )
+        } catch (error) {
+          if (!sold.length) return { kind: 'failed', list: v.list, failed: [h.seatNo], error, rolledBack: [], rollbackProblem: [] }
+          // undo the tickets of this batch that were already sold
+          const rolledBack: string[] = []
+          const rollbackProblem: string[] = []
+          for (const t of sold) {
+            try {
+              await cancelTicket(t.id, { reason: 'multi-seat sale failed (rolled back)' })
+              rolledBack.push(t.seatNo)
+            } catch {
+              rollbackProblem.push(t.seatNo)
+            }
+          }
+          return { kind: 'failed', list: v.list, failed: [h.seatNo], error, rolledBack, rollbackProblem, stillSold: sold.filter((t) => rollbackProblem.includes(t.seatNo)) }
         }
-        return { sold, error: null as unknown }
-      } catch (e) {
-        return { sold, error: e }
       }
+      return { kind: 'ok', list: v.list, sold }
     },
-    onSuccess: ({ sold, error }, v) => {
-      const soldSeats = sold.map((t) => t.seatNo)
-      remove(v.list.filter((h) => soldSeats.includes(h.seatNo)).map((h) => h.allocationId))
-      if (error) {
-        if (isApiError(error, 'HOLD_NOT_ACTIVE') || isApiError(error, 'NOT_FOUND')) {
-          const failed = v.list.find((h) => !soldSeats.includes(h.seatNo))
-          if (failed) remove([failed.allocationId])
-        }
-        setFlash({ kind: 'error', text: errText(error) })
-      }
-      if (sold.length) {
-        qc.invalidateQueries({ queryKey: qk.trips() })
-        qc.invalidateQueries({ queryKey: qk.departureSheet(trip.id) })
-        qc.invalidateQueries({ queryKey: ['cashPosition'] })
+    onSuccess: (r, v) => {
+      qc.invalidateQueries({ queryKey: qk.trips() })
+      qc.invalidateQueries({ queryKey: qk.departureSheet(trip.id) })
+      qc.invalidateQueries({ queryKey: ['cashPosition'] })
+      if (r.kind === 'ok') {
+        remove(v.list.map((h) => h.allocationId))
         setName('')
         setPhone('')
-      }
-      if (sold.length === 1 && !error && v.list.length === 1) {
-        navigate(to.ticketPrint(sold[0].id, { auto: true }))
+        if (r.sold.length === 1) {
+          navigate(to.ticketPrint(r.sold[0].id, { auto: true }))
+          return
+        }
+        setSoldBatch({ tickets: r.sold, total: v.list.length })
         return
       }
-      if (sold.length) setSoldBatch({ tickets: sold, total: v.list.length })
+      // nothing was sold (or the sold part was cancelled again): drop the holds that are gone, keep the others
+      const goneSeats = new Set<string>(r.kind === 'blocked' ? r.failed : [...r.failed, ...r.rolledBack])
+      if (r.kind === 'failed' && (isApiError(r.error, 'SEAT_TAKEN') || isApiError(r.error, 'HOLD_NOT_ACTIVE') || isApiError(r.error, 'NOT_FOUND')))
+        goneSeats.add(r.failed[0])
+      remove(v.list.filter((h) => goneSeats.has(h.seatNo)).map((h) => h.allocationId))
+      if (r.kind === 'failed' && r.stillSold?.length) {
+        const sold = r.stillSold
+        remove(v.list.filter((h) => sold.some((t) => t.seatNo === h.seatNo)).map((h) => h.allocationId))
+        setSoldBatch({ tickets: sold, total: v.list.length })
+      }
+      setBatchFail({
+        failed: r.failed,
+        kept: v.list.filter((h) => !goneSeats.has(h.seatNo) && !(r.kind === 'failed' && r.stillSold?.some((t) => t.seatNo === h.seatNo))).map((h) => h.seatNo),
+        rolledBack: r.kind === 'failed' ? r.rolledBack : [],
+        rollbackProblem: r.kind === 'failed' ? r.rollbackProblem : [],
+        reason: r.kind === 'failed' ? errText(r.error) : s.seatNoLongerHeld,
+      })
     },
+    onError: (e) => setFlash({ kind: 'error', text: errText(e) }),
     onSettled: refreshSeats,
   })
 
@@ -464,6 +511,16 @@ function TripScreen({ trip }: { trip: TripDetail }) {
         </section>
       </div>
 
+      {batchFail && (
+        <BatchFailDialog
+          fail={batchFail}
+          onClose={() => {
+            setBatchFail(null)
+            seatInputRef.current?.focus()
+          }}
+        />
+      )}
+
       {soldBatch && <SoldDialog batch={soldBatch} onClose={() => {
         setSoldBatch(null)
         seatInputRef.current?.focus()
@@ -544,6 +601,35 @@ function SoldDialog({ batch, onClose }: { batch: { tickets: Ticket[]; total: num
             ))}
           </tbody>
         </table>
+        <button ref={okRef} onClick={onClose} className="w-full rounded bg-slate-700 py-2 text-white hover:bg-slate-800">
+          {s.done}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Multi-seat sale failed: nothing was sold. Says which seat failed and what is still held. */
+function BatchFailDialog({ fail, onClose }: { fail: BatchFail; onClose: () => void }) {
+  const s = useStrings(sellingStrings)
+  const f = useFormat()
+  const okRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => okRef.current?.focus(), [])
+  const seats = (l: string[]) => l.map((x) => f.digits(x)).join(', ')
+  return (
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/30 p-4" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div role="alertdialog" aria-modal className="w-full max-w-md rounded-lg bg-white p-5 shadow-xl">
+        <h2 className="mb-1 text-lg font-semibold text-red-700">{s.batchFailTitle}</h2>
+        <p className="mb-2 text-sm font-medium text-slate-800">{s.batchFailNothing}</p>
+        <p className="mb-2 rounded bg-red-50 px-3 py-2 text-sm text-red-800">
+          {s.batchFailSeat(seats(fail.failed))}: {fail.reason}
+        </p>
+        {fail.rolledBack.length > 0 && <p className="mb-2 text-sm text-slate-700">{s.batchRolledBack(seats(fail.rolledBack))}</p>}
+        {fail.rollbackProblem.length > 0 && (
+          <p className="mb-2 rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">{s.batchRollbackProblem(seats(fail.rollbackProblem))}</p>
+        )}
+        {fail.kept.length > 0 && <p className="mb-2 text-sm text-slate-700">{s.batchKept(seats(fail.kept))}</p>}
+        <p className="mb-4 text-sm text-slate-600">{s.batchChoose}</p>
         <button ref={okRef} onClick={onClose} className="w-full rounded bg-slate-700 py-2 text-white hover:bg-slate-800">
           {s.done}
         </button>

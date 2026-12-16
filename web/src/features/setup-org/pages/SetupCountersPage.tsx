@@ -27,6 +27,7 @@ import {
   TextField,
   ToggleField,
   setupSharedStrings,
+  useCanEditSetup,
   useFieldError,
   useSetupErrorMessage,
   useSetupMutation,
@@ -45,6 +46,7 @@ export function SetupCountersPage() {
   const f = useFormat()
   const { lang } = useI18n()
   const err = useSetupErrorMessage()
+  const canEdit = useCanEditSetup()
   const counters = useQuery({ queryKey: setupQk.counters(), queryFn: listCounters })
   const users = useQuery({ queryKey: setupQk.users(), queryFn: listUsers })
   const [editing, setEditing] = useState<{ id: string | null; draft: Draft } | null>(null)
@@ -82,13 +84,13 @@ export function SetupCountersPage() {
     },
   ]
 
-  const activeAssigned = toDeactivate ? staffCount(toDeactivate.id, true) : 0
+  const assignedMen = toDeactivate ? (users.data ?? []).filter((u) => u.counterId === toDeactivate.id && u.active && u.role === 'COUNTERMAN') : []
 
   return (
     <SetupPage
       title={s.countersTitle}
       description={s.countersDesc}
-      actions={<Button onClick={() => setEditing({ id: null, draft: blank })}>+ {s.addCounter}</Button>}
+      actions={canEdit && <Button onClick={() => setEditing({ id: null, draft: blank })}>+ {s.addCounter}</Button>}
     >
       <SetupSection>
         {counters.isError && <p className="mb-2 text-red-700">{s.loadError}: {err(counters.error)}</p>}
@@ -96,7 +98,7 @@ export function SetupCountersPage() {
           rows={counters.data}
           loading={counters.isLoading}
           rowKey={(x) => x.id}
-          columns={columns}
+          columns={columns.filter((c) => canEdit || c.key !== 'actions')}
           inactive={(x) => !x.active}
           empty={s.countersEmpty}
         />
@@ -114,9 +116,9 @@ export function SetupCountersPage() {
           body={
             <div className="space-y-2">
               <p>{s.deactivateCounterBody(label(toDeactivate))}</p>
-              {activeAssigned > 0 && (
-                <p className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">{s.deactivateCounterStaff(f.num(activeAssigned))}</p>
-              )}
+              <p className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                {assignedMen.length > 0 ? s.deactivateCounterMen(assignedMen.map((u) => u.name).join(', ')) : s.deactivateCounterNoMen}
+              </p>
             </div>
           }
           onCancel={() => setToDeactivate(null)}

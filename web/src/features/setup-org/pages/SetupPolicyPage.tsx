@@ -12,6 +12,7 @@ import {
   SetupPage,
   SetupSection,
   setupSharedStrings,
+  useCanEditSetup,
   useFieldError,
   useSetupErrorMessage,
   useSetupMutation,
@@ -63,6 +64,7 @@ function PolicyForm({ initial }: { initial: SetupPolicy }) {
   const [limit, setLimit] = useState<number | null>(initial.refundApprovalLimitPoisha / 100)
   const [exFare, setExFare] = useState<number | null>(600)
   const [exHours, setExHours] = useState<number | null>(5)
+  const canEdit = useCanEditSetup()
   const [savedAt, setSavedAt] = useState(false)
   const save = useSetupMutation((p: SetupPolicy) => updatePolicy(p))
   const fe = useFieldError(save.error)
@@ -72,6 +74,7 @@ function PolicyForm({ initial }: { initial: SetupPolicy }) {
   const rowError = (i: number): string | null => {
     const r = rows[i]
     if (r.hours === null || r.hours < 0) return s.bandInvalidHours
+    if (!Number.isInteger(r.hours)) return s.bandWholeHours
     if (r.percent === null || r.percent < 0 || r.percent > 100) return s.bandInvalidPercent
     if (rows.some((o, j) => j !== i && o.hours === r.hours)) return s.bandDuplicate
     const higher = rows.filter((o) => o.hours !== null && o.hours > (r.hours as number))
@@ -117,7 +120,7 @@ function PolicyForm({ initial }: { initial: SetupPolicy }) {
   const canSave = rowsOk && [hold, close, tol, quota, limit].every((x) => x !== null)
 
   return (
-    <div className="space-y-4">
+    <fieldset disabled={!canEdit} className="min-w-0 space-y-4 border-0 p-0">
       <SetupSection title={s.secRefund}>
         <p className="mb-3 text-sm text-slate-600">{s.refundHint}</p>
         <div className="overflow-x-auto rounded-lg border border-slate-200">
@@ -140,7 +143,7 @@ function PolicyForm({ initial }: { initial: SetupPolicy }) {
                       <input
                         type="number"
                         min={0}
-                        step={0.5}
+                        step={1}
                         value={r.hours ?? ''}
                         onChange={(ev) => {
                           dirty()
@@ -203,19 +206,21 @@ function PolicyForm({ initial }: { initial: SetupPolicy }) {
         <FormGrid cols={2}>
           <NumberField label={s.holdMinutes} min={1} max={60} value={hold} onChange={(x) => { dirty(); setHold(x) }} suffix={s.minutes} hint={s.holdHint} error={fe('holdMinutes')} />
           <NumberField label={s.salesClose} min={0} max={240} value={close} onChange={(x) => { dirty(); setClose(x) }} suffix={s.minutes} hint={s.salesCloseHint} error={fe('salesCloseMinutesBefore')} />
-          <NumberField label={s.shortfall} min={0} value={tol} onChange={(x) => { dirty(); setTol(x) }} suffix="৳" hint={s.shortfallHint} error={fe('cashShortfallTolerancePoisha')} />
+          <NumberField label={s.shortfall} min={0} value={tol} onChange={(x) => { dirty(); setTol(x) }} suffix="৳" hint={tol === 0 ? s.shortfallHintZero : s.shortfallHint(f.taka((tol ?? 0) * 100))} error={fe('cashShortfallTolerancePoisha')} />
           <NumberField label={s.quotaCutoff} min={0} value={quota} onChange={(x) => { dirty(); setQuota(x) }} suffix={s.minutes} hint={s.quotaCutoffHint} error={fe('quotaCutoffMinutes')} />
           <NumberField label={s.refundLimit} min={0} value={limit} onChange={(x) => { dirty(); setLimit(x) }} suffix="৳" hint={s.refundLimitHint} error={fe('refundApprovalLimitPoisha')} />
         </FormGrid>
       </SetupSection>
 
       <SetupErrorText error={save.error && (save.error as { field?: string }).field ? null : save.error} />
-      <div className="flex items-center gap-3">
-        <Button disabled={save.isPending || !canSave} onClick={submit}>
-          {save.isPending ? k.saving : s.savePolicy}
-        </Button>
-        {savedAt && <span className="text-sm text-emerald-700">{k.saved}</span>}
-      </div>
-    </div>
+      {canEdit && (
+        <div className="flex items-center gap-3">
+          <Button disabled={save.isPending || !canSave} onClick={submit}>
+            {save.isPending ? k.saving : s.savePolicy}
+          </Button>
+          {savedAt && <span className="text-sm text-emerald-700">{k.saved}</span>}
+        </div>
+      )}
+    </fieldset>
   )
 }
