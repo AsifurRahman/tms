@@ -43,6 +43,10 @@ export const cashStrings = defineStrings({
     correctionOf: 'ম্যানেজারের সংশোধন (আগের ক্লোজিং বাতিল করে)',
     until: 'থেকে',
     firstShift: 'প্রথম',
+    shortNote: 'ঘাটতির কারণ',
+    shortNoteLabel: (tk: string) => `${tk} কম — কারণ লিখুন (আবশ্যক)`,
+    shortNoteHint: 'যেমন: ভুল খুচরা দেওয়া, ফেরত হিসাবে ওঠেনি',
+    withinTolerance: (tk: string) => `এই ঘাটতি সহনসীমার (${tk}) মধ্যে, কারণ লাগবে না।`,
   },
   en: {
     title: 'Cash',
@@ -85,5 +89,9 @@ export const cashStrings = defineStrings({
     correctionOf: 'Manager correction (replaces the earlier closing)',
     until: 'to',
     firstShift: 'First',
+    shortNote: 'Reason for shortfall',
+    shortNoteLabel: (tk: string) => `${tk} short — write the reason (required)`,
+    shortNoteHint: 'e.g. wrong change given, refund not recorded',
+    withinTolerance: (tk: string) => `This shortfall is within the tolerance (${tk}); no reason needed.`,
   },
 })

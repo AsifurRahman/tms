@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { FakeSms } from '../../../api/fake/dashboard'
+import { getClosingNotes, type FakeSms } from '../../../api/fake/dashboard'
 import type { FakeCounter } from '../../../api/fake'
 import type { Poisha, TripDetail, TripSummary } from '../../../api/types'
 import { DemoBadge } from '../../../components/DemoBadge'
@@ -44,12 +44,12 @@ export function TotalsSection({ data, isToday }: { data: DashboardData; isToday:
   const t = data.totals
   const occ = t.seatsTotal ? t.seatsSold / t.seatsTotal : 0
   const refunds = t.refundsPoisha ?? 0
-  const net = t.grossPoisha - refunds
+  const net = t.netPoisha
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
       {/* hero: gross sales */}
       <div className="col-span-2 rounded-2xl bg-gradient-to-br from-emerald-700 to-emerald-900 p-5 text-white shadow-md lg:col-span-2">
-        <div className="text-sm opacity-80">{s.gross}</div>
+        <div className="text-sm opacity-80">{isToday ? s.gross : s.grossYesterday}</div>
         <div className="mt-1 text-4xl font-bold tabular-nums sm:text-5xl">
           <Flash value={t.grossPoisha} className="px-1 -mx-1">
             {f.taka(t.grossPoisha)}
@@ -57,13 +57,14 @@ export function TotalsSection({ data, isToday }: { data: DashboardData; isToday:
         </div>
         <div className="mt-3 flex items-end justify-between gap-3 text-sm">
           <div>
-            <div className="opacity-75">{s.ticketsSold}</div>
+            <div className="opacity-75">{isToday ? s.ticketsSold : s.ticketsSoldYesterday}</div>
             <div className="text-2xl font-semibold tabular-nums">
               <Flash value={t.ticketsSold}>{f.num(t.ticketsSold)}</Flash>
             </div>
           </div>
           <div className="text-right opacity-75">{s.tripsCount(f.num(t.tripCount))}</div>
         </div>
+        <div className="mt-3 border-t border-white/20 pt-2 text-xs leading-5 opacity-80">{s.grossHint}</div>
       </div>
       <Kpi
         label={s.refunds}
@@ -73,7 +74,7 @@ export function TotalsSection({ data, isToday }: { data: DashboardData; isToday:
         sub={isToday ? s.refundCount(f.num(t.refundCount)) : s.noRefundsYesterday}
         hint={s.refundsHint}
       />
-      <Kpi label={s.net} value={f.taka(net)} flashKey={net} tone="text-emerald-800" />
+      <Kpi label={s.net} value={f.taka(net)} flashKey={net} tone="text-emerald-800" sub={s.netSub} hint={s.netHint} />
       <div className="col-span-2 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/70 lg:col-span-1">
         <div className="text-xs font-medium text-slate-500 sm:text-sm">{s.occupancy}</div>
         <div className="mt-1 text-2xl font-bold tabular-nums sm:text-3xl">
@@ -94,7 +95,7 @@ export function CounterSalesSection({ data }: { data: DashboardData }) {
   const name = useCounterName()
   const max = Math.max(1, ...data.counterSales.map((c) => c.farePoisha))
   return (
-    <Card title={s.byCounter}>
+    <Card title={s.byCounter} right={<span className="text-xs text-slate-500">{s.byCounterHint}</span>}>
       {data.counterSales.length === 0 && <p className="text-sm text-slate-500">{s.noSales}</p>}
       <ul className="space-y-4">
         {data.counterSales.map((c) => (
@@ -105,7 +106,6 @@ export function CounterSalesSection({ data }: { data: DashboardData }) {
                 <Flash value={c.farePoisha} className="font-semibold">
                   {f.taka(c.farePoisha)}
                 </Flash>
-                <span className="ml-2 text-xs text-slate-500">{s.tickets(f.num(c.tickets))}</span>
               </span>
             </div>
             <Bar fraction={c.farePoisha / max} color="bg-emerald-600" className="h-3" />
@@ -175,14 +175,15 @@ export function TripsSection({ data, isToday, onOpen }: { data: DashboardData; i
 
 // ---------------------------------------------------------------- cash
 
-function Diff({ poisha }: { poisha: Poisha }) {
+function Diff({ poisha, tolerance }: { poisha: Poisha; tolerance: number }) {
   const s = useStrings(dashboardStrings)
   const f = useFormat()
   if (poisha === 0) return <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">✓ {s.ok}</span>
   const short = poisha < 0
+  const red = poisha < -tolerance
   return (
     <span
-      className={`rounded-full px-2 py-0.5 text-xs font-semibold ring-1 tabular-nums ${short ? 'bg-rose-100 text-rose-800 ring-rose-300' : 'bg-amber-50 text-amber-800 ring-amber-200'}`}
+      className={`rounded-full px-2 py-0.5 text-xs font-semibold ring-1 tabular-nums ${red ? 'bg-rose-100 text-rose-800 ring-rose-300' : short ? 'bg-slate-100 text-slate-700 ring-slate-300' : 'bg-amber-50 text-amber-800 ring-amber-200'}`}
     >
       {f.taka(Math.abs(poisha))} {short ? s.short : s.over}
     </span>
@@ -194,6 +195,8 @@ export function CashSection({ data, isToday }: { data: DashboardData; isToday: b
   const f = useFormat()
   const err = useErrorMessage()
   const { lang } = useI18n()
+  const tol = data.tolerancePoisha
+  const notes = getClosingNotes()
   return (
     <Card
       title={s.cash}
@@ -211,7 +214,7 @@ export function CashSection({ data, isToday }: { data: DashboardData; isToday: b
         {data.cash.map((c) => {
           const p = c.position
           const neverClosed = p && p.periodStart.startsWith('1970')
-          const hasMismatch = c.closings.some((r) => r.closing.differencePoisha < 0)
+          const hasMismatch = c.closings.some((r) => r.closing.differencePoisha < -tol)
           return (
             <div
               key={c.counter.id}
@@ -252,11 +255,11 @@ export function CashSection({ data, isToday }: { data: DashboardData; isToday: b
                   {c.closings.map(({ closing: cl, original }) => (
                     <li
                       key={cl.id}
-                      className={`rounded-lg px-2 py-1.5 text-sm ${cl.differencePoisha < 0 ? 'bg-rose-100/70' : 'bg-white'}`}
+                      className={`rounded-lg px-2 py-1.5 text-sm ${cl.differencePoisha < -tol ? 'bg-rose-100/70' : 'bg-white'}`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="tabular-nums text-slate-700">{f.time(cl.periodEnd)}</span>
-                        <Diff poisha={cl.differencePoisha} />
+                        <Diff poisha={cl.differencePoisha} tolerance={tol} />
                       </div>
                       <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-slate-600 tabular-nums">
                         <span>
@@ -266,6 +269,7 @@ export function CashSection({ data, isToday }: { data: DashboardData; isToday: b
                           {s.actual}: {f.taka(cl.actualPoisha)}
                         </span>
                       </div>
+                      {notes[cl.id] && <div className="mt-0.5 text-xs text-slate-700">{s.shortNote}: {notes[cl.id]} <DemoBadge /></div>}
                       {original && (
                         <div className="mt-0.5 text-xs text-slate-500">
                           <span className="mr-1 rounded bg-sky-100 px-1.5 py-0.5 text-sky-800">{s.corrected}</span>

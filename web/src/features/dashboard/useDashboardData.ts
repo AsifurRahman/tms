@@ -2,16 +2,16 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { getCashPosition, getClosings, getDepartureSheet, getTrip, getTrips, qk } from '../../api/endpoints'
 import { fakeCounters, type FakeCounter } from '../../api/fake'
+import { getPolicy, setupQk } from '../../api/fake/setup'
 import type { CashClosing, CashPosition, DepartureSheet, LocalDate, Poisha, TripDetail, TripSummary, Uuid } from '../../api/types'
 
 /** Poll interval; stands in for the later Server-Sent Events push. */
 export const POLL_MS = 5000
 
 export interface CounterSales {
-  /** counter name as the backend sends it (English), null = no counter */
   name: string | null
   counter?: FakeCounter
-  tickets: number
+  /** money taken at this counter in the period (sales by sale time) */
   farePoisha: Poisha
 }
 
@@ -51,6 +51,10 @@ export function useDashboardData(tenantId: Uuid, date: LocalDate, isToday: boole
     queries: tripList.map((t) => ({ queryKey: qk.trip(t.id), queryFn: () => getTrip(t.id), staleTime: Infinity })),
   })
 
+  // cash shortfall tolerance from the setup store (decision 17). Stands in for GET /api/v1/setup/policy
+  const policy = useQuery({ queryKey: setupQk.policy(), queryFn: getPolicy })
+  const tolerancePoisha = policy.data?.cashShortfallTolerancePoisha ?? 0
+
   const closings = useQuery({ queryKey: qk.closings(date), queryFn: () => getClosings(date), refetchInterval: poll })
 
   const positions = useQueries({
@@ -68,36 +72,17 @@ export function useDashboardData(tenantId: Uuid, date: LocalDate, isToday: boole
   tripList.forEach((t, i) => (detailById[t.id] = details[i]?.data))
   const loadedSheets = sheets.map((q) => q.data).filter((d): d is DepartureSheet => !!d)
 
-  // ---- totals ----
+  // ---- seats (travel-date view of this day's trips; NOT money) ----
   const liveTrips = tripList.filter((t) => t.status !== 'CANCELLED')
   const seatsSold = liveTrips.reduce((a, t) => a + t.seatsSold, 0)
   const seatsTotal = liveTrips.reduce((a, t) => a + t.seatsTotal, 0)
   const ticketsSold = loadedSheets.reduce((a, s) => a + s.totalTickets, 0)
-  const grossPoisha = loadedSheets.reduce((a, s) => a + s.totalFarePoisha, 0)
   const posData = positions.map((p) => p.data).filter((d): d is CashPosition => !!d)
-  const refundsPoisha = isToday ? posData.reduce((a, p) => a + p.refundsPoisha, 0) : null
   const refundCount = posData.reduce((a, p) => a + p.refundCount, 0)
 
-  // ---- sales by counter (merge each sheet's totalsByCounter) ----
-  const byName = new Map<string, CounterSales>()
-  for (const s of loadedSheets)
-    for (const ct of s.totalsByCounter) {
-      const k = ct.counterName ?? ''
-      const row = byName.get(k) ?? {
-        name: ct.counterName,
-        counter: counters.find((c) => c.name === ct.counterName),
-        tickets: 0,
-        farePoisha: 0,
-      }
-      row.tickets += ct.tickets
-      row.farePoisha += ct.farePoisha
-      byName.set(k, row)
-    }
-  // show every known counter, even with no sales yet
-  for (const c of counters) if (!byName.has(c.name)) byName.set(c.name, { name: c.name, counter: c, tickets: 0, farePoisha: 0 })
-  const counterSales = [...byName.values()].sort((a, b) => b.farePoisha - a.farePoisha)
-
-  // ---- cash by counter ----
+  // ---- money taken (owner decision 18): by SALE time, whatever the travel date, same arithmetic as the Cash screen ----
+  // Per counter: closings that ended on this day (net, the corrected one when superseded) + the open shift's position.
+  // The backend closing has only the net (sales - refunds); the sales/refund split exists only for the open shift.
   const allClosings = closings.data ?? []
   const supersededIds = new Set(allClosings.map((c) => c.supersedesId).filter(Boolean))
   const cash: CounterCash[] = counters.map((c, i) => ({
@@ -109,7 +94,17 @@ export function useDashboardData(tenantId: Uuid, date: LocalDate, isToday: boole
       .sort((a, b) => b.periodEnd.localeCompare(a.periodEnd))
       .map((cl) => ({ closing: cl, original: allClosings.find((o) => o.id === cl.supersedesId) })),
   }))
-  const mismatchCount = cash.reduce((a, c) => a + c.closings.filter((r) => r.closing.differencePoisha !== 0).length, 0)
+  const closedNet = (c: CounterCash) => c.closings.reduce((a, r) => a + r.closing.expectedPoisha, 0)
+  const netPoisha = cash.reduce((a, c) => a + closedNet(c) + (c.position?.expectedPoisha ?? 0), 0)
+  const refundsPoisha = isToday ? posData.reduce((a, p) => a + p.refundsPoisha, 0) : null
+  // sales = net + refunds, so that net = sales - refunds exactly (no double subtraction)
+  const grossPoisha = netPoisha + (refundsPoisha ?? 0)
+  const counterSales: CounterSales[] = cash
+    .map((c) => ({ name: c.counter.name, counter: c.counter, farePoisha: closedNet(c) + (c.position?.salesPoisha ?? 0) }))
+    .sort((a, b) => b.farePoisha - a.farePoisha)
+  // a mismatch = short by more than the tolerance (decision 17); over is not a mismatch here
+  const isShort = (diff: Poisha) => diff < -tolerancePoisha
+  const mismatchCount = cash.reduce((a, c) => a + c.closings.filter((r) => isShort(r.closing.differencePoisha)).length, 0)
 
   const all = [trips, closings, ...sheets, ...positions]
   const updatedAt = Math.max(0, ...all.map((q) => q.dataUpdatedAt))
@@ -126,7 +121,8 @@ export function useDashboardData(tenantId: Uuid, date: LocalDate, isToday: boole
     sheetById,
     detailById,
     loadedSheets,
-    totals: { ticketsSold, grossPoisha, refundsPoisha, refundCount, seatsSold, seatsTotal, tripCount: tripList.length },
+    totals: { ticketsSold, grossPoisha, netPoisha, refundsPoisha, refundCount, seatsSold, seatsTotal, tripCount: tripList.length },
+    tolerancePoisha,
     counterSales,
     cash,
     mismatchCount,

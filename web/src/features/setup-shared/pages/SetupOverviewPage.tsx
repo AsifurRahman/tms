@@ -9,8 +9,10 @@ import { to } from '../../../routes'
 import { ConfirmDialog } from '../dialogs'
 import { Button } from '../fields'
 import { useSetupMutation } from '../hooks'
+import { useCanEditSetup } from '../hooks'
 import { SetupPage } from '../SetupPage'
 import { setupSharedStrings } from '../strings'
+import { overviewStrings } from './overviewStrings'
 
 /** Simple 24px stroke icons (no icon library in the prototype). */
 const ICONS: Record<string, ReactNode> = {
@@ -54,6 +56,8 @@ function Card({ href, icon, title, desc, count }: { href: string; icon: string; 
 /** /setup: one card per setup section with a count from the fake store, plus "reset demo data". */
 export function SetupOverviewPage() {
   const s = useStrings(setupSharedStrings)
+  const o = useStrings(overviewStrings)
+  const canEdit = useCanEditSetup()
   const f = useFormat()
   const { lang } = useI18n()
   const summary = useQuery({ queryKey: setupQk.summary(), queryFn: getSetupSummary })
@@ -65,6 +69,7 @@ export function SetupOverviewPage() {
   const n = summary.data
   const count = (fn: (x: string) => string, v: number | undefined) => (v === undefined ? undefined : fn(f.num(v)))
   const op = operator.data
+  const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' · ') || undefined
 
   const groups: { title: string; cards: Parameters<typeof Card>[0][] }[] = [
     {
@@ -78,15 +83,16 @@ export function SetupOverviewPage() {
           count: op ? `${lang === 'bn' ? op.nameBn : op.name} · ${s.operatorPrefix(op.ticketPrefix)}` : undefined,
         },
         { href: to.setupCounters(), icon: 'counters', title: s.secCounters, desc: s.secCountersDesc, count: count(s.countCounters, n?.counters) },
-        { href: to.setupStaff(), icon: 'staff', title: s.secStaff, desc: s.secStaffDesc, count: count(s.countUsers, n?.users) },
+        { href: to.setupStaff(), icon: 'staff', title: s.secStaff, desc: s.secStaffDesc, count: join(count(s.countUsers, n?.users), count(o.countCrew, n?.crew)) },
+        { href: `${to.setupStaff()}?tab=crew`, icon: 'staff', title: o.secCrew, desc: o.secCrewDesc, count: count(o.countCrew, n?.crew) },
         { href: to.setupPolicy(), icon: 'policy', title: s.secPolicy, desc: s.secPolicyDesc, count: count(s.countBands, n?.refundBands) },
       ],
     },
     {
       title: s.groupNetwork,
       cards: [
-        { href: to.setupRoutes(), icon: 'routes', title: s.secRoutes, desc: s.secRoutesDesc, count: count(s.countRoutes, n?.routes) },
-        { href: to.setupFares(), icon: 'fares', title: s.secFares, desc: s.secFaresDesc, count: count(s.countFares, n?.fares) },
+        { href: to.setupRoutes(), icon: 'routes', title: s.secRoutes, desc: s.secRoutesDesc, count: join(count(s.countRoutes, n?.routes), count(o.countStops, n?.stops)) },
+        { href: to.setupFares(), icon: 'fares', title: s.secFares, desc: s.secFaresDesc, count: join(count(s.countFares, n?.fares), count(o.countPeriods, n?.farePeriods)) },
       ],
     },
     {
@@ -107,9 +113,11 @@ export function SetupOverviewPage() {
       actions={
         <>
           {resetDone && <span className="text-sm text-emerald-700">{s.resetDone}</span>}
-          <Button variant="secondary" size="sm" onClick={() => setConfirmReset(true)}>
-            {s.resetDemo}
-          </Button>
+          {canEdit && (
+            <Button variant="secondary" size="sm" onClick={() => setConfirmReset(true)}>
+              {s.resetDemo}
+            </Button>
+          )}
         </>
       }
     >

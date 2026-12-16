@@ -37,3 +37,7 @@
 ## Shared foundation changes needed
 
 - None required. Possible: export `fakeTicketPrefix` from `api/fake/index.ts` (not done; imported directly).
+
+## Adjustments after the owner decisions
+- **Driver and supervisor on the departure sheet (6)**: `crew.ts` (`crewForTrip`) reads the setup store (`load('crew'|'schedules'|'tripCrew')`). The trip (from the backend) is matched to a setup schedule by route name + departure time (Asia/Dhaka HH:mm) + weekday; the crew is that date's one-day swap (`tripCrew`) else the schedule default; names print in Bangla. No match -> the backend's `driverName/supervisorName` if present, else blank lines to fill by hand. DemoBadge (screen only) next to the faked names. Stands in for: crew on the trip itself (`GET /api/v1/trips/{id}/departure-sheet` already has driverName/supervisorName but nothing fills them); a real trip generated from a schedule would carry its crew.
+- Awkward: matching by route name + time is fragile (renamed route or changed time unmatches old trips).

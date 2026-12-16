@@ -95,3 +95,24 @@ export function fakeSentSms(
   }
   return out.sort((a, b) => b.sentAt.localeCompare(a.sentAt))
 }
+
+// ---------- shortfall notes on cash closings (owner decision 17) ----------
+
+const NOTES_KEY = 'tms.fake.closingNotes'
+
+/**
+ * Reason a counterman gives when a closing is short by more than the tolerance (setup policy). The backend closing has
+ * no note column, so the note lives in this browser only.
+ * Stands in for: POST /api/v1/cash/closings {actualPoisha, note} and CashClosing.note (proposed).
+ */
+export function getClosingNotes(): Record<Uuid, string> {
+  try {
+    return JSON.parse(localStorage.getItem(NOTES_KEY) ?? '{}') as Record<Uuid, string>
+  } catch {
+    return {}
+  }
+}
+
+export function saveClosingNote(closingId: Uuid, note: string): void {
+  localStorage.setItem(NOTES_KEY, JSON.stringify({ ...getClosingNotes(), [closingId]: note }))
+}

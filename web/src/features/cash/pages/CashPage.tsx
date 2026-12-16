@@ -1,8 +1,11 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { closeCash, getCashPosition, getClosings, qk } from '../../../api/endpoints'
+import { getClosingNotes, saveClosingNote } from '../../../api/fake/dashboard'
+import { getPolicy, setupQk } from '../../../api/fake/setup'
 import { takaToPoisha, todayDhaka } from '../../../api/format'
 import type { CashClosing, CashPosition } from '../../../api/types'
+import { DemoBadge } from '../../../components/DemoBadge'
 import { ErrorText } from '../../../components/ErrorText'
 import { common } from '../../../i18n/common'
 import { useStrings } from '../../../i18n/strings'
@@ -12,16 +15,17 @@ import { cashStrings } from '../strings'
 /** The backend returns 1970-01-01 as periodStart for a counter that never closed. */
 const isEpoch = (iso: string) => new Date(iso).getFullYear() < 1990
 
-function diffClass(d: number) {
-  return d < 0 ? 'text-red-700' : d > 0 ? 'text-amber-600' : 'text-green-700'
+/** Owner decision 17: red only when short by MORE than the tolerance (default 0 = any shortfall is red). */
+function diffClass(d: number, tolerance: number) {
+  return d < -tolerance ? 'text-red-700' : d < 0 ? 'text-slate-600' : d > 0 ? 'text-amber-600' : 'text-green-700'
 }
 
-function Diff({ value, long }: { value: number; long?: boolean }) {
+function Diff({ value, long, tolerance }: { value: number; long?: boolean; tolerance: number }) {
   const s = useStrings(cashStrings)
   const f = useFormat()
   const label = value < 0 ? s.short : value > 0 ? s.over : s.exact
   return (
-    <span className={`font-semibold ${diffClass(value)}`}>
+    <span className={`font-semibold ${diffClass(value, tolerance)}`}>
       {value > 0 ? '+' : ''}
       {f.taka(value)}
       {long && <span className="ml-2 text-sm font-normal">({label})</span>}
@@ -37,15 +41,22 @@ export function CashPage() {
   const qc = useQueryClient()
   const [input, setInput] = useState('')
   const [confirming, setConfirming] = useState(false)
+  const [note, setNote] = useState('')
   const [receipt, setReceipt] = useState<CashClosing | null>(null)
   const today = todayDhaka()
 
   const position = useQuery({ queryKey: qk.cashPosition(), queryFn: () => getCashPosition(), refetchInterval: 10_000 })
   const closings = useQuery({ queryKey: qk.closings(today), queryFn: () => getClosings(today) })
 
+  // FAKE tolerance from the setup store (stands in for GET /api/v1/setup/policy); default 0
+  const policy = useQuery({ queryKey: setupQk.policy(), queryFn: getPolicy })
+  const tolerance = policy.data?.cashShortfallTolerancePoisha ?? 0
+
   const close = useMutation({
-    mutationFn: (poisha: number) => closeCash(poisha),
-    onSuccess: (result) => {
+    mutationFn: (v: { poisha: number; note: string }) => closeCash(v.poisha).then((r) => ({ r, note: v.note })),
+    onSuccess: ({ r: result, note: n }) => {
+      if (n.trim()) saveClosingNote(result.id, n.trim())
+      setNote('')
       setReceipt(result)
       setConfirming(false)
       setInput('')
@@ -59,6 +70,8 @@ export function CashPage() {
   const actual = takaToPoisha(input)
   const valid = input.trim() !== '' && Number.isFinite(actual) && actual >= 0
   const liveDiff = pos && valid ? actual - pos.expectedPoisha : null
+  const needsNote = liveDiff !== null && liveDiff < -tolerance
+  const noteOk = !needsNote || note.trim().length >= 3
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-4">
@@ -73,7 +86,7 @@ export function CashPage() {
             className="space-y-3"
             onSubmit={(e) => {
               e.preventDefault()
-              if (valid && pos) setConfirming(true)
+              if (valid && pos && noteOk) setConfirming(true)
             }}
           >
             <label className="block">
@@ -91,13 +104,28 @@ export function CashPage() {
             {liveDiff !== null && (
               <div className="rounded bg-slate-50 px-3 py-2">
                 <span className="mr-2 text-sm text-slate-600">{s.difference}:</span>
-                <Diff value={liveDiff} long />
+                <Diff value={liveDiff} long tolerance={tolerance} />
               </div>
             )}
+            {needsNote && (
+              <label className="block rounded border border-red-300 bg-red-50 p-3">
+                <span className="text-sm font-semibold text-red-800">
+                  {s.shortNoteLabel(f.taka(Math.abs(liveDiff!)))} <DemoBadge />
+                </span>
+                <textarea
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  rows={2}
+                  placeholder={s.shortNoteHint}
+                  className="mt-1 w-full rounded border border-slate-300 px-3 py-2"
+                />
+              </label>
+            )}
+            {liveDiff !== null && liveDiff < 0 && !needsNote && <p className="text-xs text-slate-500">{s.withinTolerance(f.taka(tolerance))}</p>}
             <ErrorText error={close.error} />
             <button
               type="submit"
-              disabled={!valid || !pos || close.isPending}
+              disabled={!valid || !pos || !noteOk || close.isPending}
               className="w-full rounded bg-emerald-700 px-4 py-3 text-lg font-semibold text-white disabled:opacity-40"
             >
               {close.isPending ? s.closing : s.closeBtn}
@@ -106,13 +134,13 @@ export function CashPage() {
         </section>
       </div>
 
-      {receipt && <ReceiptCard closing={receipt} counterName={pos?.counterName} onDismiss={() => setReceipt(null)} />}
+      {receipt && <ReceiptCard closing={receipt} counterName={pos?.counterName} tolerance={tolerance} onDismiss={() => setReceipt(null)} />}
 
       <section className="rounded-lg bg-white p-5 shadow no-print">
         <h2 className="mb-3 text-lg font-semibold">{s.todayTitle}</h2>
         {closings.isLoading && <p className="text-slate-500">{c.loading}</p>}
         <ErrorText error={closings.error} />
-        {closings.data && <ClosingsTable rows={closings.data} counterId={pos?.counterId} />}
+        {closings.data && <ClosingsTable rows={closings.data} counterId={pos?.counterId} tolerance={tolerance} />}
       </section>
 
       {confirming && pos && valid && (
@@ -122,7 +150,8 @@ export function CashPage() {
             <dl className="space-y-1">
               <Row label={s.expected} value={f.taka(pos.expectedPoisha)} />
               <Row label={s.actual} value={f.taka(actual)} />
-              <Row label={s.difference} value={<Diff value={actual - pos.expectedPoisha} long />} />
+              <Row label={s.difference} value={<Diff value={actual - pos.expectedPoisha} long tolerance={tolerance} />} />
+              {needsNote && <Row label={s.shortNote} value={<span className="max-w-[14rem] text-right text-sm">{note}</span>} />}
             </dl>
             <p className="text-sm text-slate-600">{s.confirmBody}</p>
             <div className="flex justify-end gap-3">
@@ -133,7 +162,7 @@ export function CashPage() {
                 autoFocus
                 disabled={close.isPending}
                 className="rounded bg-emerald-700 px-4 py-2 font-semibold text-white disabled:opacity-50"
-                onClick={() => close.mutate(actual)}
+                onClick={() => close.mutate({ poisha: actual, note })}
               >
                 {close.isPending ? s.closing : c.confirm}
               </button>
@@ -210,10 +239,12 @@ function PositionCard({
 function ReceiptCard({
   closing,
   counterName,
+  tolerance,
   onDismiss,
 }: {
   closing: CashClosing
   counterName?: string
+  tolerance: number
   onDismiss: () => void
 }) {
   const s = useStrings(cashStrings)
@@ -254,7 +285,7 @@ function ReceiptCard({
         </div>
         <Row label={s.expected} value={f.taka(closing.expectedPoisha)} />
         <Row label={s.actual} value={f.taka(closing.actualPoisha)} />
-        <Row label={s.difference} value={<Diff value={closing.differencePoisha} />} />
+        <Row label={s.difference} value={<Diff value={closing.differencePoisha} tolerance={tolerance} />} />
         <hr className="my-2 border-dashed border-slate-400" />
         <div>
           {s.closedAt}: {f.dateTime(closing.periodEnd)}
@@ -264,9 +295,10 @@ function ReceiptCard({
   )
 }
 
-function ClosingsTable({ rows, counterId }: { rows: CashClosing[]; counterId?: string }) {
+function ClosingsTable({ rows, counterId, tolerance }: { rows: CashClosing[]; counterId?: string; tolerance: number }) {
   const s = useStrings(cashStrings)
   const f = useFormat()
+  const notes = getClosingNotes()
   const mine = rows
     .filter((r) => !counterId || r.counterId === counterId)
     .sort((a, b) => a.periodEnd.localeCompare(b.periodEnd))
@@ -299,7 +331,8 @@ function ClosingsTable({ rows, counterId }: { rows: CashClosing[]; counterId?: s
                 <td className="pr-3 text-right tabular-nums">{f.taka(r.expectedPoisha)}</td>
                 <td className="pr-3 text-right tabular-nums">{f.taka(r.actualPoisha)}</td>
                 <td className="pr-3 text-right tabular-nums">
-                  <Diff value={r.differencePoisha} />
+                  <Diff value={r.differencePoisha} tolerance={tolerance} />
+                  {notes[r.id] && <div className="max-w-[14rem] whitespace-normal text-xs font-normal text-slate-600">{s.shortNote}: {notes[r.id]}</div>}
                 </td>
                 <td className="tabular-nums">{f.dateTime(r.periodEnd)}</td>
               </tr>

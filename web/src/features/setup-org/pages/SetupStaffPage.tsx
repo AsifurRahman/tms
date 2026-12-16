@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import {
   createUser,
   listCounters,
@@ -30,12 +31,14 @@ import {
   TextField,
   ToggleField,
   setupSharedStrings,
+  useCanEditSetup,
   useFieldError,
   useSetupErrorMessage,
   useSetupMutation,
   type Column,
 } from '../../setup-shared'
 import { setupOrgStrings } from '../strings'
+import { CrewTab } from './CrewTab'
 
 type Draft = Omit<StaffUser, 'id' | 'passwordResetAt'>
 const blank: Draft = { name: '', phone: '', role: 'COUNTERMAN', counterId: null, active: true }
@@ -49,6 +52,9 @@ export function SetupStaffPage() {
   const f = useFormat()
   const { lang } = useI18n()
   const err = useSetupErrorMessage()
+  const canEdit = useCanEditSetup()
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('tab') === 'crew' ? 'crew' : 'logins'
   const users = useQuery({ queryKey: setupQk.users(), queryFn: listUsers })
   const counters = useQuery({ queryKey: setupQk.counters(), queryFn: listCounters })
   const [filter, setFilter] = useState<Role | ''>('')
@@ -64,19 +70,30 @@ export function SetupStaffPage() {
     const x = counters.data?.find((y) => y.id === id)
     return x ? (lang === 'bn' ? x.nameBn : x.name) : '—'
   }
+  // owner decision 13: a counterman of a closed counter cannot log in until moved (FAKE: only shown here)
+  const closed = (u: StaffUser) => u.role === 'COUNTERMAN' && u.active && counters.data?.find((x) => x.id === u.counterId)?.active === false
   const rows = users.data?.filter((u) => !filter || u.role === filter)
 
   const columns: Column<StaffUser>[] = [
     { key: 'name', header: s.staffName, render: (u) => <span className="font-medium">{u.name}</span> },
     { key: 'phone', header: s.phone, render: (u) => f.digits(u.phone) },
     { key: 'role', header: s.colRole, render: (u) => roleName(u.role) },
-    { key: 'counter', header: s.colCounter, render: (u) => counterName(u.counterId) },
+    {
+      key: 'counter',
+      header: s.colCounter,
+      render: (u) => (
+        <div>
+          <div>{counterName(u.counterId)}</div>
+          {closed(u) && <div className="mt-0.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900" title={s.counterClosedHint}>{s.counterClosedMark}</div>}
+        </div>
+      ),
+    },
     { key: 'active', header: s.colStatus, render: (u) => <ActivePill active={u.active} /> },
     {
       key: 'actions',
       header: s.colActions,
       align: 'right',
-      render: (u) => (
+      render: (u) => !canEdit ? null : (
         <span className="inline-flex flex-wrap justify-end gap-1">
           <Button size="sm" variant="secondary" onClick={() => setEditing({ id: u.id, draft: { name: u.name, phone: u.phone, role: u.role, counterId: u.counterId, active: u.active } })}>
             {k.edit}
@@ -104,8 +121,22 @@ export function SetupStaffPage() {
     <SetupPage
       title={s.staffTitle}
       description={s.staffDesc}
-      actions={<Button onClick={() => setEditing({ id: null, draft: blank })}>+ {s.addStaff}</Button>}
+      actions={canEdit && tab === 'logins' && <Button onClick={() => setEditing({ id: null, draft: blank })}>+ {s.addStaff}</Button>}
     >
+      <div className="flex gap-1 border-b border-slate-200" role="tablist">
+        {(['logins', 'crew'] as const).map((t) => (
+          <button
+            key={t}
+            role="tab"
+            aria-selected={tab === t}
+            onClick={() => setParams(t === 'crew' ? { tab: 'crew' } : {}, { replace: true })}
+            className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${tab === t ? 'border-emerald-600 text-emerald-800' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+          >
+            {t === 'crew' ? s.tabCrew : s.tabLogins}
+          </button>
+        ))}
+      </div>
+      {tab === 'crew' ? <CrewTab /> : <>
       <SetupSection
         actions={
           <select
@@ -122,7 +153,7 @@ export function SetupStaffPage() {
         }
       >
         {users.isError && <p className="mb-2 text-red-700">{s.loadError}: {err(users.error)}</p>}
-        <DataTable rows={rows} loading={users.isLoading} rowKey={(u) => u.id} columns={columns} inactive={(u) => !u.active} empty={s.staffEmpty} />
+        <DataTable rows={rows} loading={users.isLoading} rowKey={(u) => u.id} columns={columns.filter((c) => canEdit || c.key !== 'actions')} inactive={(u) => !u.active} empty={s.staffEmpty} />
         <SetupErrorText error={toggle.error} className="mt-2" />
         <SetupErrorText error={reset.error} className="mt-2" />
       </SetupSection>
@@ -137,6 +168,7 @@ export function SetupStaffPage() {
           ))}
         </dl>
       </SetupSection>
+      </>}
 
       {editing && (
         <StaffModal
