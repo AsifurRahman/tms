@@ -34,3 +34,8 @@
 ## Adjustments after the owner decisions
 - **Multi-seat sale is all or nothing (15)**. The backend sells one seat per call, so the batch is simulated in `TripPage.tsx`: (1) before selling, re-read the seat map and check that every held seat is still HELD_BY_ME and its hold has more than 3 s left; if one is not, **nothing is sold** and a dialog names the failed seat(s), says no money should be taken, lists the seats still held and asks the counterman to pick another seat; the lost holds are dropped, the others stay. (2) If a sale still fails mid-batch (a race), the tickets already sold in this batch are cancelled again (`POST /tickets/{id}/cancel`) and the dialog says which seats were rolled back; a cancel that fails is shown as a warning to fix by hand. Single-seat sales skip the pre-check (speed).
 - **Backend gap**: a single atomic multi-seat sale endpoint is needed (`POST /api/v1/tickets/batch` with all allocationIds, one transaction, one SEAT_TAKEN/HOLD_NOT_ACTIVE naming the seat). The rollback above is only a stand-in: cancel applies the refund policy (not necessarily 100%), writes refund/cash records and audit rows, and sends SMS for tickets that never really existed.
+
+## Known prototype limitation (controller note)
+If a multi-seat sale still fails after the pre-check (a seat taken in the same instant), the tickets already sold in that
+batch are cancelled through the normal cancel endpoint, which applies the refund policy, so the refund may not be 100%.
+The backend fix is the atomic multi-seat sale endpoint (decision 15): one transaction, nothing sold if any seat fails.

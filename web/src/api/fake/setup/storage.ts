@@ -7,7 +7,7 @@ import { SEED } from './seed'
  * FAKE setup store persistence: browser localStorage, one key per entity, versioned.
  * Bump STORE_VERSION when a type or the seed changes shape; old keys are then ignored (and the seed reloads).
  */
-export const STORE_VERSION = 2
+export const STORE_VERSION = 3
 const PREFIX = `tms.setup.v${STORE_VERSION}.`
 
 export type SetupEntity = keyof typeof SEED

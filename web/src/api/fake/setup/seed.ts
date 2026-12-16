@@ -47,6 +47,7 @@ export const DEMO_IDS = {
   supervisor1: 'c4e30000-0000-4000-8000-000000000101',
   supervisor2: 'c4e30000-0000-4000-8000-000000000102',
   periodEid: 'f4e10000-0000-4000-8000-000000000001',
+  routeReturn: 'deb2394e-0000-4000-8000-0000000000b2',
 } as const
 
 /** Full grid like DemoSeeder.insertLayout: rows A.., cols 1..cols ("A1".."J4"). */
@@ -150,6 +151,20 @@ const routes: SetupRoute[] = [
       { seq: 4, stopId: DEMO_IDS.stopChattogram, name: 'Chattogram', nameBn: 'চট্টগ্রাম', minutesFromOrigin: 330 },
     ],
   },
+  {
+    // NEW (decision 9): the return route, so buses can come back (no backend trips for it yet)
+    id: DEMO_IDS.routeReturn,
+    name: 'Chattogram - Dhaka',
+    nameBn: 'চট্টগ্রাম - ঢাকা',
+    active: true,
+    returnOfRouteId: DEMO_IDS.route,
+    stops: [
+      { seq: 1, stopId: DEMO_IDS.stopChattogram, name: 'Chattogram', nameBn: 'চট্টগ্রাম', minutesFromOrigin: 0 },
+      { seq: 2, stopId: DEMO_IDS.stopFeni, name: 'Feni', nameBn: 'ফেনী', minutesFromOrigin: 120 },
+      { seq: 3, stopId: DEMO_IDS.stopCumilla, name: 'Cumilla', nameBn: 'কুমিল্লা', minutesFromOrigin: 210 },
+      { seq: 4, stopId: DEMO_IDS.stopDhaka, name: 'Dhaka', nameBn: 'ঢাকা', minutesFromOrigin: 330 },
+    ],
+  },
 ]
 
 const fares: SetupFare[] = (
@@ -162,6 +177,9 @@ const fares: SetupFare[] = (
     [3, 4, 250],
   ] as const
 ).map(([fromSeq, toSeq, taka]): SetupFare => ({ routeId: DEMO_IDS.route, busType: 'NON_AC', periodId: null, fromSeq, toSeq, amountPoisha: taka * 100 }))
+
+/** Return route fares: the same price per segment, mirrored (Chattogram 1 .. Dhaka 4). */
+const returnFares: SetupFare[] = fares.map((f) => ({ ...f, routeId: DEMO_IDS.routeReturn, fromSeq: 5 - f.toSeq, toSeq: 5 - f.fromSeq }))
 
 /** Demo special-fare period (owner decision 5). */
 const farePeriods: FarePeriod[] = [
@@ -200,6 +218,10 @@ const schedules: TripSchedule[] = [
   { id: '5e7d0000-0000-4000-8000-000000000701', routeId: DEMO_IDS.route, departureTime: '07:00', daysOfWeek: ALL_DAYS, busId: DEMO_IDS.bus1, active: true, coachType: 'NON_AC', defaultDriverId: DEMO_IDS.driver1, defaultSupervisorId: DEMO_IDS.supervisor1 },
   { id: '5e7d0000-0000-4000-8000-000000001401', routeId: DEMO_IDS.route, departureTime: '14:00', daysOfWeek: ALL_DAYS, busId: DEMO_IDS.bus2, active: true, coachType: 'NON_AC', defaultDriverId: DEMO_IDS.driver2, defaultSupervisorId: DEMO_IDS.supervisor2 },
   { id: '5e7d0000-0000-4000-8000-000000002201', routeId: DEMO_IDS.route, departureTime: '22:00', daysOfWeek: ALL_DAYS, busId: DEMO_IDS.bus1, active: true, coachType: 'NON_AC', defaultDriverId: DEMO_IDS.driver3, defaultSupervisorId: DEMO_IDS.supervisor1 },
+  // Return trips (decision 2): Bus 1 comes back the same afternoon, Bus 2 the next morning. Bus 1 still cannot make the
+  // 22:00 departure AND the next 07:00 from Dhaka, so the preview shows that one real warning each day.
+  { id: '5e7d0000-0000-4000-8000-000000011301', routeId: DEMO_IDS.routeReturn, departureTime: '13:30', daysOfWeek: ALL_DAYS, busId: DEMO_IDS.bus1, active: true, coachType: 'NON_AC', defaultDriverId: DEMO_IDS.driver1, defaultSupervisorId: DEMO_IDS.supervisor1 },
+  { id: '5e7d0000-0000-4000-8000-000000010601', routeId: DEMO_IDS.routeReturn, departureTime: '06:00', daysOfWeek: ALL_DAYS, busId: DEMO_IDS.bus2, active: true, coachType: 'NON_AC', defaultDriverId: DEMO_IDS.driver2, defaultSupervisorId: DEMO_IDS.supervisor2 },
 ]
 
 const tripCrew: TripCrewOverride[] = []
@@ -213,7 +235,7 @@ export const SEED = {
   policy,
   stops,
   routes,
-  fares: [...fares, ...eidFares],
+  fares: [...fares, ...returnFares, ...eidFares],
   farePeriods,
   layouts,
   buses,

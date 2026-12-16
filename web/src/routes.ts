@@ -1,4 +1,5 @@
 import type { Uuid } from './api/types'
+import type { CoachType } from './api/fake/setup/types'
 
 /**
  * Every route path of the app, in one place. Features link to each other ONLY through these.
@@ -65,7 +66,7 @@ export const to = {
   /** routeId = route to open right away */
   setupRoutes: (routeId?: Uuid) => withQuery(paths.setupRoutes, { route: routeId }),
   /** routeId / busType preselect the fare matrix */
-  setupFares: (routeId?: Uuid, busType?: 'AC' | 'NON_AC') =>
+  setupFares: (routeId?: Uuid, busType?: CoachType) =>
     withQuery(paths.setupFares, { route: routeId, type: busType }),
   setupBuses: () => paths.setupBuses,
   /** layoutId = layout to open in the designer */
