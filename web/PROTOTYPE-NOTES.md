@@ -41,6 +41,10 @@ Logins (password `demo1234`): owner `01700000001`, manager `01700000002`, counte
 | `/counter/trips/:tripId/departure-sheet` | A4 departure sheet | tickets |
 | `/counter/cash` | Cash position, close shift, closings | cash |
 | `/dashboard` | Owner dashboard | dashboard |
+| `/setup` | Setup overview (fake store, OWNER/MANAGER) | setup-shared |
+| `/setup/routes`, `/setup/fares` | Routes + stops, fare matrix | setup-network |
+| `/setup/buses`, `/setup/layouts`, `/setup/schedule` | Buses, seat layouts, recurring trip schedule | setup-fleet |
+| `/setup/operator`, `/setup/counters`, `/setup/staff`, `/setup/policy` | Operator profile, counters, users, policy | setup-org |
 
 ## Fakes (all in `src/api/fake/`)
 
@@ -60,6 +64,33 @@ Logins (password `demo1234`): owner `01700000001`, manager `01700000002`, counte
 
 ### Dashboard
 - (to fill)
+
+### Setup (`fake/setup/`, owner configuration)
+
+The backend has no setup/admin endpoints; master data comes only from `DemoSeeder.java`. Everything under `/setup` reads and writes a **fake store in the browser's localStorage** (keys `tms.setup.v1.<entity>`), seeded with exactly the Demo Paribahan tenant (same ids as DemoSeeder). Changes there do **not** affect selling, tickets or cash, which still use the server. Every setup screen shows the banner "এই সেটআপ এখনো সার্ভারে সেভ হয় না — ডেমো ডেটা". "Reset setup demo data" on `/setup` restores the seed. Store calls are async with ~150 ms latency and throw `SetupError` (an `ApiError` with `code` VALIDATION / NOT_FOUND / DUPLICATE / IN_USE, plus `messageBn` and `field`).
+
+| Screen | Store (`src/api/fake/setup/`) | Fake entity | Stands in for (proposed) |
+|--------|------------------------------|-------------|--------------------------|
+| `/setup` | `index.ts` `getSetupSummary` | counts | `GET /api/v1/setup/summary` |
+| `/setup/operator` | `org.ts` `getOperator`, `updateOperator` | `OperatorProfile` (tenant + NEW phone, address, logo, ticket footer, SMS sender) | `GET/PUT /api/v1/setup/operator` (also feeds `GET /api/v1/me`) |
+| `/setup/counters` | `org.ts` `listCounters`, `createCounter`, `updateCounter`, `setCounterActive` | `SetupCounter` (+ NEW nameBn, phone, active) | `GET/POST /api/v1/setup/counters`, `PUT/PATCH .../{id}` (replaces `fake/tenant.ts` counters) |
+| `/setup/staff` | `org.ts` `listUsers`, `createUser`, `updateUser`, `setUserActive`, `resetUserPassword` | `StaffUser` (app_user) | `GET/POST /api/v1/setup/users`, `PUT/PATCH .../{id}`, `POST .../{id}/reset-password` |
+| `/setup/policy` | `org.ts` `getPolicy`, `updatePolicy` | `SetupPolicy`: refund bands (cancellation_policy), hold 5 min, quota cutoff 120 min, refund approval 1000 tk (tenant), NEW sales-close minutes (0) and cash shortfall tolerance (0) | `GET/PUT /api/v1/setup/policy` |
+| `/setup/routes` | `network.ts` `listRoutes`, `getRoute`, `createRoute`, `updateRoute`, `setRouteActive`, `deleteRoute`, `listStopNames` | `SetupRoute` + `SetupRouteStop` (+ NEW nameBn, active) | `GET/POST /api/v1/setup/routes`, `GET/PUT/PATCH/DELETE .../{id}`, `GET /api/v1/setup/stops` |
+| `/setup/fares` | `network.ts` `listFares`, `saveFares` | `SetupFare` (fare, poisha) | `GET /api/v1/setup/routes/{id}/fares?busType=`, `PUT .../fares/{busType}` |
+| `/setup/layouts` | `fleet.ts` `listLayouts`, `getLayout`, `createLayout`, `updateLayout`, `deleteLayout`, `generateSeats` | `SeatLayout` + `LayoutSeat` (seat_layout, seat; NEW aisleAfterCol) | `GET/POST /api/v1/setup/layouts`, `GET/PUT/DELETE .../{id}` |
+| `/setup/buses` | `fleet.ts` `listBuses`, `createBus`, `updateBus`, `setBusActive`, `deleteBus` | `SetupBus` (+ NEW name, active) | `GET/POST /api/v1/setup/buses`, `PUT/PATCH/DELETE .../{id}` |
+| `/setup/schedule` | `fleet.ts` `listSchedules`, `createSchedule`, `updateSchedule`, `setScheduleActive`, `deleteSchedule`, `previewTrips` | `TripSchedule` (NEW table), `GeneratedTripPreview` | `GET/POST /api/v1/setup/schedules`, `PUT/PATCH/DELETE .../{id}`, `GET .../preview?from=&days=` (+ a trip generator job) |
+
+Seed: operator Demo Paribahan / ডেমো পরিবহন, prefix DP; counters Dhaka (Sayedabad) and Cumilla; 5 users (owner, manager, 2 countermen, supervisor); route Dhaka → Cumilla → Feni → Chattogram (0/120/210/330 min); NON_AC fares 1-2 350, 1-3 450, 1-4 600, 2-3 200, 2-4 400, 3-4 250 taka; layout "2+2 Non-AC 40" (A1–J4); 2 buses DHAKA METRO-BA 11-0001/0002; daily schedules 07:00 bus 1, 14:00 bus 2, 22:00 bus 1 (DemoSeeder's "tomorrow" trips); refund ≥24h 90%, ≥2h 50%, else 0%.
+
+Setup code: `src/features/setup-shared/` (overview page + UI kit: `SetupPage`, `DataTable`, fields, `Modal`/`ConfirmDialog`, `useSetupMutation`), `setup-network/`, `setup-fleet/`, `setup-org/`.
+
+Setup open questions:
+- MANAGER currently has the same full access to `/setup` as OWNER. Should MANAGER be read-only (or limited to some sections)?
+- Drivers / supervisors / helpers (the `staff` table: name, phone, licence) are not in Setup yet; should crew be managed here and assigned per schedule or per trip?
+- Changing a seat layout or route stops after tickets are sold: refuse, or version them?
+- Sales close and cash shortfall tolerance do not exist in the backend yet (sales close today = when the bus leaves the boarding stop; no tolerance).
 
 ## Backend gaps and awkward spots
 

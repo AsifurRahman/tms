@@ -21,7 +21,10 @@ export function AppShell() {
         { to: paths.tickets, label: s.navTickets, end: false },
         { to: paths.cash, label: s.navCash, end: false },
       ]
-    : [{ to: paths.dashboard, label: s.navDashboard, end: false }]
+    : [
+        { to: paths.dashboard, label: s.navDashboard, end: false },
+        { to: paths.setup, label: s.navSetup, end: false },
+      ]
 
   return (
     <div className="min-h-screen">

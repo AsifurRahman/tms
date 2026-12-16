@@ -4,6 +4,10 @@ import { AppShell } from './components/AppShell'
 import { cashRoutes } from './features/cash/routes'
 import { dashboardRoutes } from './features/dashboard/routes'
 import { sellingRoutes } from './features/selling/routes'
+import { setupFleetRoutes } from './features/setup-fleet/routes'
+import { setupNetworkRoutes } from './features/setup-network/routes'
+import { setupOrgRoutes } from './features/setup-org/routes'
+import { setupSharedRoutes } from './features/setup-shared/routes'
 import { ticketsRoutes } from './features/tickets/routes'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -30,7 +34,8 @@ export const router = createBrowserRouter([
         <AppShell />
       </RequireAuth>
     ),
-    children: [...dashboardRoutes],
+    // Setup is OWNER + MANAGER for now (open question: MANAGER read-only?). All of it uses the fake setup store.
+    children: [...dashboardRoutes, ...setupSharedRoutes, ...setupNetworkRoutes, ...setupFleetRoutes, ...setupOrgRoutes],
   },
   { path: '*', element: <NotFoundPage /> },
 ])

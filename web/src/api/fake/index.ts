@@ -3,6 +3,7 @@
  *
  * Convention
  * - One file per feature: fake/selling.ts, fake/tickets.ts, fake/cash.ts, fake/dashboard.ts (shared identity bits: fake/tenant.ts).
+ * - Setup (owner configuration) is a separate localStorage-backed store: import from fake/setup (not re-exported here).
  * - Every exported fake has a comment `Stands in for: <METHOD /api/v1/...>` naming the backend endpoint (existing or
  *   proposed) that should replace it, so it can be found with a grep for "Stands in for".
  * - Prefer deriving fakes from real data (e.g. compute from a real Ticket) over hard-coded samples.

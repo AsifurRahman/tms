@@ -13,6 +13,10 @@ import type { Uuid } from './api/types'
  *   /counter/trips/:tripId/departure-sheet     A4 departure sheet           (features/tickets)
  *   /counter/cash                              cash position, close shift, closings (features/cash)
  *   /dashboard                                 owner dashboard              (features/dashboard)
+ *   /setup                                     setup overview (fake store)  (features/setup-shared)
+ *   /setup/routes?route=, /setup/fares?route=&type=   routes+stops, fare matrix  (features/setup-network)
+ *   /setup/buses, /setup/layouts?layout=, /setup/schedule   buses, seat layouts, recurring schedule (features/setup-fleet)
+ *   /setup/operator, /setup/counters, /setup/staff, /setup/policy   operator, counters, users, policy (features/setup-org)
  */
 export const paths = {
   login: '/login',
@@ -24,6 +28,16 @@ export const paths = {
   departureSheet: '/counter/trips/:tripId/departure-sheet',
   cash: '/counter/cash',
   dashboard: '/dashboard',
+  setup: '/setup',
+  setupRoutes: '/setup/routes',
+  setupFares: '/setup/fares',
+  setupBuses: '/setup/buses',
+  setupLayouts: '/setup/layouts',
+  setupSchedule: '/setup/schedule',
+  setupOperator: '/setup/operator',
+  setupCounters: '/setup/counters',
+  setupStaff: '/setup/staff',
+  setupPolicy: '/setup/policy',
 } as const
 
 function withQuery(path: string, q: Record<string, string | number | boolean | undefined>): string {
@@ -47,4 +61,18 @@ export const to = {
   departureSheet: (tripId: Uuid) => `/counter/trips/${tripId}/departure-sheet`,
   cash: () => paths.cash,
   dashboard: () => paths.dashboard,
+  setup: () => paths.setup,
+  /** routeId = route to open right away */
+  setupRoutes: (routeId?: Uuid) => withQuery(paths.setupRoutes, { route: routeId }),
+  /** routeId / busType preselect the fare matrix */
+  setupFares: (routeId?: Uuid, busType?: 'AC' | 'NON_AC') =>
+    withQuery(paths.setupFares, { route: routeId, type: busType }),
+  setupBuses: () => paths.setupBuses,
+  /** layoutId = layout to open in the designer */
+  setupLayouts: (layoutId?: Uuid) => withQuery(paths.setupLayouts, { layout: layoutId }),
+  setupSchedule: () => paths.setupSchedule,
+  setupOperator: () => paths.setupOperator,
+  setupCounters: () => paths.setupCounters,
+  setupStaff: () => paths.setupStaff,
+  setupPolicy: () => paths.setupPolicy,
 }

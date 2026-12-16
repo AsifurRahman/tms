@@ -34,6 +34,7 @@ export const common = defineStrings({
     navTickets: 'টিকেট খুঁজুন',
     navCash: 'ক্যাশ',
     navDashboard: 'ড্যাশবোর্ড',
+    navSetup: 'সেটআপ',
     // roles
     role_OWNER: 'মালিক',
     role_MANAGER: 'ম্যানেজার',
@@ -69,6 +70,7 @@ export const common = defineStrings({
     navTickets: 'Find ticket',
     navCash: 'Cash',
     navDashboard: 'Dashboard',
+    navSetup: 'Setup',
     role_OWNER: 'Owner',
     role_MANAGER: 'Manager',
     role_COUNTERMAN: 'Counterman',
