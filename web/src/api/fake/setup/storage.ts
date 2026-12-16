@@ -7,7 +7,7 @@ import { SEED } from './seed'
  * FAKE setup store persistence: browser localStorage, one key per entity, versioned.
  * Bump STORE_VERSION when a type or the seed changes shape; old keys are then ignored (and the seed reloads).
  */
-export const STORE_VERSION = 1
+export const STORE_VERSION = 2
 const PREFIX = `tms.setup.v${STORE_VERSION}.`
 
 export type SetupEntity = keyof typeof SEED
@@ -112,4 +112,8 @@ export const setupQk = {
   buses: () => ['setup', 'buses'] as const,
   schedules: () => ['setup', 'schedules'] as const,
   schedulePreview: (from: string, days: number) => ['setup', 'schedulePreview', from, days] as const,
+  stops: () => ['setup', 'stops'] as const,
+  farePeriods: () => ['setup', 'farePeriods'] as const,
+  crew: () => ['setup', 'crew'] as const,
+  tripCrew: () => ['setup', 'tripCrew'] as const,
 }

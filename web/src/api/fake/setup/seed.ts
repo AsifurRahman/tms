@@ -1,5 +1,7 @@
 // Stands in for: the demo tenant as created by backend demo/DemoSeeder.java (seedDemoTenant) + V1/V2/V3/V7 column defaults.
 import type {
+  CrewMember,
+  FarePeriod,
   LayoutSeat,
   OperatorProfile,
   SeatLayout,
@@ -8,7 +10,9 @@ import type {
   SetupFare,
   SetupPolicy,
   SetupRoute,
+  SetupStop,
   StaffUser,
+  TripCrewOverride,
   TripSchedule,
 } from './types'
 
@@ -31,13 +35,25 @@ export const DEMO_IDS = {
   userCountermanDhaka: '9b5b012c-23f1-35d9-b1f4-2c6f27a7a998',
   userCountermanCumilla: '310c99f2-63e5-3c79-9ce7-12fe2ad44bd9',
   userSupervisor: 'dfbf9129-3e21-3c15-b8db-f23953b32a6c',
+  // NEW entities (no backend table yet): fixed ids so demo links stay stable
+  stopDhaka: '5709d000-0000-4000-8000-000000000001',
+  stopCumilla: '5709d000-0000-4000-8000-000000000002',
+  stopFeni: '5709d000-0000-4000-8000-000000000003',
+  stopChattogram: '5709d000-0000-4000-8000-000000000004',
+  stopCoxsBazar: '5709d000-0000-4000-8000-000000000005',
+  driver1: 'c4e30000-0000-4000-8000-000000000001',
+  driver2: 'c4e30000-0000-4000-8000-000000000002',
+  driver3: 'c4e30000-0000-4000-8000-000000000003',
+  supervisor1: 'c4e30000-0000-4000-8000-000000000101',
+  supervisor2: 'c4e30000-0000-4000-8000-000000000102',
+  periodEid: 'f4e10000-0000-4000-8000-000000000001',
 } as const
 
 /** Full grid like DemoSeeder.insertLayout: rows A.., cols 1..cols ("A1".."J4"). */
 export function generateSeats(rows: number, cols: number): LayoutSeat[] {
   const seats: LayoutSeat[] = []
   for (let r = 1; r <= rows; r++) {
-    for (let c = 1; c <= cols; c++) seats.push({ seatNo: `${String.fromCharCode(64 + r)}${c}`, row: r, col: c })
+    for (let c = 1; c <= cols; c++) seats.push({ seatNo: `${String.fromCharCode(64 + r)}${c}`, row: r, col: c, deck: 1, kind: 'SEAT' })
   }
   return seats
 }
@@ -105,6 +121,22 @@ const policy: SetupPolicy = {
   refundApprovalLimitPoisha: 100000, // tenant.refund_approval_limit_poisha default (V1): 1000 taka
 }
 
+const stops: SetupStop[] = [
+  { id: DEMO_IDS.stopDhaka, name: 'Dhaka', nameBn: 'ঢাকা', active: true },
+  { id: DEMO_IDS.stopCumilla, name: 'Cumilla', nameBn: 'কুমিল্লা', active: true },
+  { id: DEMO_IDS.stopFeni, name: 'Feni', nameBn: 'ফেনী', active: true },
+  { id: DEMO_IDS.stopChattogram, name: 'Chattogram', nameBn: 'চট্টগ্রাম', active: true },
+  { id: DEMO_IDS.stopCoxsBazar, name: "Cox's Bazar", nameBn: 'কক্সবাজার', active: true },
+]
+
+const crew: CrewMember[] = [
+  { id: DEMO_IDS.driver1, name: 'Abdul Karim', nameBn: 'আব্দুল করিম', role: 'DRIVER', phone: '01811000001', licenseNo: 'DK-0123456', active: true },
+  { id: DEMO_IDS.driver2, name: 'Rafiqul Islam', nameBn: 'রফিকুল ইসলাম', role: 'DRIVER', phone: '01811000002', licenseNo: 'DK-0234567', active: true },
+  { id: DEMO_IDS.driver3, name: 'Jamal Uddin', nameBn: 'জামাল উদ্দিন', role: 'DRIVER', phone: '01811000003', licenseNo: 'CT-0345678', active: true },
+  { id: DEMO_IDS.supervisor1, name: 'Shahin Alam', nameBn: 'শাহীন আলম', role: 'SUPERVISOR', phone: '01811000101', licenseNo: null, active: true },
+  { id: DEMO_IDS.supervisor2, name: 'Nasir Ahmed', nameBn: 'নাসির আহমেদ', role: 'SUPERVISOR', phone: '01811000102', licenseNo: null, active: true },
+]
+
 const routes: SetupRoute[] = [
   {
     id: DEMO_IDS.route,
@@ -112,10 +144,10 @@ const routes: SetupRoute[] = [
     nameBn: 'ঢাকা - চট্টগ্রাম',
     active: true,
     stops: [
-      { seq: 1, name: 'Dhaka', nameBn: 'ঢাকা', minutesFromOrigin: 0 },
-      { seq: 2, name: 'Cumilla', nameBn: 'কুমিল্লা', minutesFromOrigin: 120 },
-      { seq: 3, name: 'Feni', nameBn: 'ফেনী', minutesFromOrigin: 210 },
-      { seq: 4, name: 'Chattogram', nameBn: 'চট্টগ্রাম', minutesFromOrigin: 330 },
+      { seq: 1, stopId: DEMO_IDS.stopDhaka, name: 'Dhaka', nameBn: 'ঢাকা', minutesFromOrigin: 0 },
+      { seq: 2, stopId: DEMO_IDS.stopCumilla, name: 'Cumilla', nameBn: 'কুমিল্লা', minutesFromOrigin: 120 },
+      { seq: 3, stopId: DEMO_IDS.stopFeni, name: 'Feni', nameBn: 'ফেনী', minutesFromOrigin: 210 },
+      { seq: 4, stopId: DEMO_IDS.stopChattogram, name: 'Chattogram', nameBn: 'চট্টগ্রাম', minutesFromOrigin: 330 },
     ],
   },
 ]
@@ -129,10 +161,31 @@ const fares: SetupFare[] = (
     [2, 4, 400],
     [3, 4, 250],
   ] as const
-).map(([fromSeq, toSeq, taka]): SetupFare => ({ routeId: DEMO_IDS.route, busType: 'NON_AC', fromSeq, toSeq, amountPoisha: taka * 100 }))
+).map(([fromSeq, toSeq, taka]): SetupFare => ({ routeId: DEMO_IDS.route, busType: 'NON_AC', periodId: null, fromSeq, toSeq, amountPoisha: taka * 100 }))
+
+/** Demo special-fare period (owner decision 5). */
+const farePeriods: FarePeriod[] = [
+  { id: DEMO_IDS.periodEid, name: 'Eid-ul-Adha 2027', nameBn: 'ঈদুল আজহা ২০২৭', from: '2027-05-12', to: '2027-05-20', active: true },
+]
+
+/** Eid fares for the long segments (about +30%); the other segments keep the normal fare. */
+const eidFares: SetupFare[] = (
+  [
+    [1, 3, 590],
+    [1, 4, 780],
+    [2, 4, 520],
+  ] as const
+).map(([fromSeq, toSeq, taka]): SetupFare => ({
+  routeId: DEMO_IDS.route,
+  busType: 'NON_AC',
+  periodId: DEMO_IDS.periodEid,
+  fromSeq,
+  toSeq,
+  amountPoisha: taka * 100,
+}))
 
 const layouts: SeatLayout[] = [
-  { id: DEMO_IDS.layout, name: '2+2 Non-AC 40', rows: 10, cols: 4, aisleAfterCol: 2, seats: generateSeats(10, 4) },
+  { id: DEMO_IDS.layout, name: '2+2 Non-AC 40', rows: 10, cols: 4, aisleAfterCol: 2, decks: 1, seats: generateSeats(10, 4) },
 ]
 
 const buses: SetupBus[] = [
@@ -144,10 +197,26 @@ const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7] as TripSchedule['daysOfWeek']
 
 /** DemoSeeder creates tomorrow's 07:00 / 14:00 / 22:00 trips alternating bus 1 / bus 2; shown here as daily schedules. */
 const schedules: TripSchedule[] = [
-  { id: '5e7d0000-0000-4000-8000-000000000701', routeId: DEMO_IDS.route, departureTime: '07:00', daysOfWeek: ALL_DAYS, busId: DEMO_IDS.bus1, active: true },
-  { id: '5e7d0000-0000-4000-8000-000000001401', routeId: DEMO_IDS.route, departureTime: '14:00', daysOfWeek: ALL_DAYS, busId: DEMO_IDS.bus2, active: true },
-  { id: '5e7d0000-0000-4000-8000-000000002201', routeId: DEMO_IDS.route, departureTime: '22:00', daysOfWeek: ALL_DAYS, busId: DEMO_IDS.bus1, active: true },
+  { id: '5e7d0000-0000-4000-8000-000000000701', routeId: DEMO_IDS.route, departureTime: '07:00', daysOfWeek: ALL_DAYS, busId: DEMO_IDS.bus1, active: true, coachType: 'NON_AC', defaultDriverId: DEMO_IDS.driver1, defaultSupervisorId: DEMO_IDS.supervisor1 },
+  { id: '5e7d0000-0000-4000-8000-000000001401', routeId: DEMO_IDS.route, departureTime: '14:00', daysOfWeek: ALL_DAYS, busId: DEMO_IDS.bus2, active: true, coachType: 'NON_AC', defaultDriverId: DEMO_IDS.driver2, defaultSupervisorId: DEMO_IDS.supervisor2 },
+  { id: '5e7d0000-0000-4000-8000-000000002201', routeId: DEMO_IDS.route, departureTime: '22:00', daysOfWeek: ALL_DAYS, busId: DEMO_IDS.bus1, active: true, coachType: 'NON_AC', defaultDriverId: DEMO_IDS.driver3, defaultSupervisorId: DEMO_IDS.supervisor1 },
 ]
 
+const tripCrew: TripCrewOverride[] = []
+
 /** One entry per localStorage key (see storage.ts). */
-export const SEED = { operator, counters, users, policy, routes, fares, layouts, buses, schedules }
+export const SEED = {
+  operator,
+  counters,
+  users,
+  crew,
+  policy,
+  stops,
+  routes,
+  fares: [...fares, ...eidFares],
+  farePeriods,
+  layouts,
+  buses,
+  schedules,
+  tripCrew,
+}

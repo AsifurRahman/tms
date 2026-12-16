@@ -7,6 +7,7 @@
  *   Field, TextField, TextAreaField, NumberField, SelectField (SelectOption), ToggleField, TimeField, FormGrid, Button
  *   Modal, ConfirmDialog                               dialogs
  *   useSetupMutation, useSetupErrorMessage, useFieldError, SetupErrorText   store calls + bilingual errors
+ *   useCanEditSetup                                    false for MANAGER (view only): hide/disable edit controls
  *   setupSharedStrings                                 shared words (active, edit, add, days, bus types...)
  */
 export { ActivePill, DataTable, type Column } from './DataTable'
@@ -23,6 +24,6 @@ export {
   ToggleField,
   type SelectOption,
 } from './fields'
-export { SetupErrorText, useFieldError, useSetupErrorMessage, useSetupMutation } from './hooks'
+export { SetupErrorText, useCanEditSetup, useFieldError, useSetupErrorMessage, useSetupMutation } from './hooks'
 export { SetupDemoBanner, SetupPage, SetupSection } from './SetupPage'
 export { setupSharedStrings } from './strings'

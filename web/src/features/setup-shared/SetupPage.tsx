@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { DemoBadge } from '../../components/DemoBadge'
 import { useStrings } from '../../i18n/strings'
 import { to } from '../../routes'
+import { useCanEditSetup } from './hooks'
 import { setupSharedStrings } from './strings'
 
 /** The "not saved to the server" banner every setup screen shows. */
@@ -36,6 +37,7 @@ export function SetupPage({
   children: ReactNode
 }) {
   const s = useStrings(setupSharedStrings)
+  const canEdit = useCanEditSetup()
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-4">
       {!root && (
@@ -55,6 +57,9 @@ export function SetupPage({
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
       <SetupDemoBanner />
+      {!canEdit && (
+        <div className="rounded-lg border border-sky-300 bg-sky-50 px-4 py-2 text-sm text-sky-900">{s.viewOnly}</div>
+      )}
       {children}
     </div>
   )

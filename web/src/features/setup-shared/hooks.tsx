@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { isSetupError, setupQk } from '../../api/fake/setup'
+import { useUser } from '../../auth/AuthProvider'
 import { useI18n } from '../../i18n/I18nProvider'
 import { useErrorMessage } from '../../i18n/useFormat'
 
@@ -13,6 +14,15 @@ export function useSetupMutation<TVars, TResult>(fn: (vars: TVars) => Promise<TR
     mutationFn: fn,
     onSuccess: () => qc.invalidateQueries({ queryKey: setupQk.all }),
   })
+}
+
+/**
+ * Owner decision 11: only the OWNER changes setup; a MANAGER sees it read-only.
+ * Pages hide or disable every add/edit/delete/save control when this is false.
+ * Exception: swapping one day's trip crew is daily operations, so managers may do it (see TripCrewOverride).
+ */
+export function useCanEditSetup(): boolean {
+  return useUser().role === 'OWNER'
 }
 
 /** Localized message for any error: SetupError in the current language, otherwise the app's usual mapping. */

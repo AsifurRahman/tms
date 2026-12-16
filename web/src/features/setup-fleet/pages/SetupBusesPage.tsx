@@ -12,7 +12,7 @@ import {
   type BusInput,
   type SetupBus,
 } from '../../../api/fake/setup'
-import type { BusType } from '../../../api/types'
+import type { CoachType as BusType } from '../../../api/fake/setup'
 import { common } from '../../../i18n/common'
 import { useStrings } from '../../../i18n/strings'
 import { useFormat } from '../../../i18n/useFormat'

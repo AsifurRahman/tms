@@ -19,7 +19,7 @@ import {
   type TripSchedule,
 } from '../../../api/fake/setup'
 import { todayDhaka } from '../../../api/format'
-import type { BusType } from '../../../api/types'
+import type { CoachType as BusType } from '../../../api/fake/setup'
 import { common } from '../../../i18n/common'
 import { useI18n } from '../../../i18n/I18nProvider'
 import { useStrings } from '../../../i18n/strings'

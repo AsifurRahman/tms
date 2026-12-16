@@ -63,6 +63,10 @@ export const setupSharedStrings = defineStrings({
     day7: 'রবি',
     busType_AC: 'এসি',
     busType_NON_AC: 'নন-এসি',
+    busType_BUSINESS: 'বিজনেস',
+    busType_SLEEPER: 'স্লিপার',
+    busType_DOUBLE_DECK_SLEEPER: 'ডাবল ডেকার স্লিপার',
+    viewOnly: 'আপনি শুধু দেখতে পারবেন। সেটআপ পরিবর্তন শুধু মালিক করতে পারেন।',
   },
   en: {
     title: 'Setup',
@@ -124,5 +128,9 @@ export const setupSharedStrings = defineStrings({
     day7: 'Sun',
     busType_AC: 'AC',
     busType_NON_AC: 'Non-AC',
+    busType_BUSINESS: 'Business',
+    busType_SLEEPER: 'Sleeper',
+    busType_DOUBLE_DECK_SLEEPER: 'Double-deck sleeper',
+    viewOnly: 'View only. Only the owner can change setup.',
   },
 })
