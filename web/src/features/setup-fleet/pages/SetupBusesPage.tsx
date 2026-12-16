@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import {
+  COACH_TYPES,
   createBus,
   listBuses,
   listLayouts,
@@ -10,9 +11,9 @@ import {
   setupQk,
   updateBus,
   type BusInput,
+  type CoachType,
   type SetupBus,
 } from '../../../api/fake/setup'
-import type { CoachType as BusType } from '../../../api/fake/setup'
 import { common } from '../../../i18n/common'
 import { useStrings } from '../../../i18n/strings'
 import { useFormat } from '../../../i18n/useFormat'
@@ -31,19 +32,29 @@ import {
   TextField,
   ToggleField,
   setupSharedStrings,
+  useCanEditSetup,
   useFieldError,
   useSetupMutation,
   type Column,
 } from '../../setup-shared'
 import { setupFleetStrings } from '../strings'
 
-type BusForm = { name: string; registrationNo: string; busType: BusType | ''; layoutId: string; active: boolean }
+const COACH_BADGE: Record<CoachType, string> = {
+  NON_AC: 'bg-orange-100 text-orange-800',
+  AC: 'bg-sky-100 text-sky-800',
+  BUSINESS: 'bg-violet-100 text-violet-800',
+  SLEEPER: 'bg-indigo-100 text-indigo-800',
+  DOUBLE_DECK_SLEEPER: 'bg-fuchsia-100 text-fuchsia-800',
+}
+
+type BusForm = { name: string; registrationNo: string; busType: CoachType | ''; layoutId: string; active: boolean }
 
 /** /setup/buses: buses (registration, coach type, seat layout), add/edit in a modal, deactivate with confirm. */
 export function SetupBusesPage() {
   const s = useStrings(setupFleetStrings)
   const k = useStrings(setupSharedStrings)
   const f = useFormat()
+  const canEdit = useCanEditSetup()
   const buses = useQuery({ queryKey: setupQk.buses(), queryFn: listBuses })
   const layouts = useQuery({ queryKey: setupQk.layouts(), queryFn: listLayouts })
   const schedules = useQuery({ queryKey: setupQk.schedules(), queryFn: listSchedules })
@@ -63,7 +74,7 @@ export function SetupBusesPage() {
       header: s.colCoachType,
       render: (b) => (
         <span
-          className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${b.busType === 'AC' ? 'bg-sky-100 text-sky-800' : 'bg-orange-100 text-orange-800'}`}
+          className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${COACH_BADGE[b.busType] ?? 'bg-slate-100 text-slate-700'}`}
         >
           {k[`busType_${b.busType}`]}
         </span>
@@ -102,6 +113,9 @@ export function SetupBusesPage() {
       },
     },
     { key: 'active', header: s.colStatus, render: (b) => <ActivePill active={b.active} /> },
+    ...(!canEdit
+      ? []
+      : [
     {
       key: 'actions',
       header: k.actions,
@@ -123,13 +137,14 @@ export function SetupBusesPage() {
         </span>
       ),
     },
+      ] as Column<SetupBus>[]),
   ]
 
   const total = buses.data?.length ?? 0
   const activeN = buses.data?.filter((b) => b.active).length ?? 0
 
   return (
-    <SetupPage title={s.busesTitle} description={s.busesDesc} actions={<Button onClick={() => setEditing('new')}>+ {s.addBus}</Button>}>
+    <SetupPage title={s.busesTitle} description={s.busesDesc} actions={canEdit ? <Button onClick={() => setEditing('new')}>+ {s.addBus}</Button> : undefined}>
       <SetupSection>
         {buses.data && <p className="mb-3 text-sm text-slate-600">{s.busesCount(f.num(total), f.num(activeN))}</p>}
         {buses.error ? <SetupErrorText error={buses.error} className="mb-3" /> : null}
@@ -141,11 +156,11 @@ export function SetupBusesPage() {
           rowKey={(b) => b.id}
           empty={s.busesEmpty}
           inactive={(b) => !b.active}
-          onRowClick={(b) => setEditing(b)}
+          onRowClick={canEdit ? (b) => setEditing(b) : undefined}
         />
       </SetupSection>
 
-      {editing && <BusModal bus={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+      {canEdit && editing && <BusModal bus={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
 
       {toDeactivate && (
         <ConfirmDialog
@@ -187,7 +202,7 @@ function BusModal({ bus, onClose }: { bus: SetupBus | null; onClose: () => void 
   const submit = () =>
     save.mutate(
       // no name typed: staff see the registration number instead
-      { ...form, name: form.name.trim() || form.registrationNo.trim().toUpperCase(), busType: form.busType as BusType },
+      { ...form, name: form.name.trim() || form.registrationNo.trim().toUpperCase(), busType: form.busType as CoachType },
       { onSuccess: onClose },
     )
 
@@ -225,7 +240,7 @@ function BusModal({ bus, onClose }: { bus: SetupBus | null; onClose: () => void 
             error={fe('registrationNo')}
             onChange={(v) => set('registrationNo', v.toUpperCase())}
           />
-          <SelectField<BusType>
+          <SelectField<CoachType>
             label={s.coachType}
             hint={s.coachTypeHint}
             required
@@ -233,10 +248,7 @@ function BusModal({ bus, onClose }: { bus: SetupBus | null; onClose: () => void 
             placeholder
             error={fe('busType')}
             onChange={(v) => set('busType', v)}
-            options={[
-              { value: 'NON_AC', label: k.busType_NON_AC },
-              { value: 'AC', label: k.busType_AC },
-            ]}
+            options={COACH_TYPES.map((t) => ({ value: t, label: k[`busType_${t}`] }))}
           />
           <div>
             <SelectField<string>
@@ -248,6 +260,9 @@ function BusModal({ bus, onClose }: { bus: SetupBus | null; onClose: () => void 
               onChange={(v) => set('layoutId', v)}
               options={(layouts.data ?? []).map((l) => ({ value: l.id, label: s.layoutOption(l.name, f.num(l.seats.length)) }))}
             />
+            {form.busType === 'DOUBLE_DECK_SLEEPER' && layouts.data?.find((l) => l.id === form.layoutId)?.decks !== 2 && form.layoutId && (
+              <p className="mt-1 text-xs text-amber-700">{s.layoutDeckMismatch}</p>
+            )}
             <Link to={to.setupLayouts('new')} className="mt-1 inline-block text-xs text-emerald-700 hover:underline">
               {s.createLayoutLink}
             </Link>

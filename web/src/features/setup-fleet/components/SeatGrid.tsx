@@ -26,7 +26,7 @@ export function SeatGrid({
   const s = useStrings(setupFleetStrings)
   const width = grid[0]?.length ?? 0
   const sm = size === 'sm'
-  const cell = sm ? 'h-2.5 w-2.5 rounded-[2px]' : 'h-11 w-11 rounded-md text-xs'
+  const cellW = sm ? 'w-2.5 rounded-[2px]' : 'w-11 rounded-md text-xs'
   const gap = sm ? 'gap-0.5' : 'gap-1.5'
 
   return (
@@ -49,12 +49,15 @@ export function SeatGrid({
         {grid.map((row, r) =>
           row.map((c, ci) => {
             const key = `${r}:${ci}`
+            // a row with a sleeper berth is taller: berths are long
+            const rowBerth = grid[r].some((x) => x.kind === 'seat' && x.berth)
+            const cell = `${cellW} ${sm ? (rowBerth ? 'h-4' : 'h-2.5') : rowBerth ? 'h-24' : 'h-11'}`
             const isBad = bad?.has(key)
             if (sm) {
               return (
                 <span
                   key={key}
-                  className={`${cell} ${c.kind === 'seat' ? 'bg-emerald-500' : c.kind === 'aisle' ? 'bg-transparent' : 'bg-slate-200'}`}
+                  className={`${cell} ${c.kind === 'seat' ? (c.berth ? 'bg-indigo-500' : 'bg-emerald-500') : c.kind === 'aisle' ? 'bg-transparent' : 'bg-slate-200'}`}
                 />
               )
             }
@@ -66,13 +69,13 @@ export function SeatGrid({
                   maxLength={4}
                   aria-label={`${r + 1}-${ci + 1}`}
                   onChange={(e) => onLabelChange?.(r, ci, e.target.value.toUpperCase())}
-                  className={`${cell} border-2 bg-white text-center font-semibold uppercase focus:outline-none ${isBad ? 'border-red-500 text-red-700' : 'border-emerald-500 text-emerald-800 focus:border-emerald-700'}`}
+                  className={`${cell} border-2 bg-white text-center font-semibold uppercase focus:outline-none ${isBad ? 'border-red-500 text-red-700' : c.berth ? 'border-indigo-500 text-indigo-800 focus:border-indigo-700' : 'border-emerald-500 text-emerald-800 focus:border-emerald-700'}`}
                 />
               )
             }
             const look =
               c.kind === 'seat'
-                ? `border-2 ${isBad ? 'border-red-500 bg-red-50 text-red-700' : 'border-emerald-600 bg-emerald-50 text-emerald-800'} font-semibold`
+                ? `border-2 ${isBad ? 'border-red-500 bg-red-50 text-red-700' : c.berth ? 'border-indigo-600 bg-indigo-50 text-indigo-800' : 'border-emerald-600 bg-emerald-50 text-emerald-800'} font-semibold`
                 : c.kind === 'aisle'
                   ? 'border border-transparent bg-transparent text-slate-300'
                   : 'border border-dashed border-slate-300 bg-slate-100 text-slate-300'
@@ -83,7 +86,7 @@ export function SeatGrid({
                   key={key}
                   type="button"
                   onClick={() => onCellClick?.(r, ci)}
-                  title={c.kind === 'seat' ? s.legendSeat : c.kind === 'aisle' ? s.legendAisle : s.legendEmpty}
+                  title={c.kind === 'seat' ? (c.berth ? s.legendBerth : s.legendSeat) : c.kind === 'aisle' ? s.legendAisle : s.legendEmpty}
                   className={`${cell} ${look} transition hover:ring-2 hover:ring-emerald-300`}
                 >
                   {content}
@@ -128,6 +131,9 @@ export function SeatLegend() {
     <div className="flex flex-wrap gap-4 text-xs text-slate-600">
       <span className="flex items-center gap-1">
         <span className="inline-block h-4 w-4 rounded border-2 border-emerald-600 bg-emerald-50" /> {s.legendSeat}
+      </span>
+      <span className="flex items-center gap-1">
+        <span className="inline-block h-6 w-3 rounded border-2 border-indigo-600 bg-indigo-50" /> {s.legendBerth}
       </span>
       <span className="flex items-center gap-1">
         <span className="inline-block h-4 w-4 rounded text-center leading-4 text-slate-400">·</span> {s.legendAisle}
