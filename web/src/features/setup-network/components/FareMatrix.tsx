@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { saveFares, type FareCell, type SetupFare, type SetupRoute } from '../../../api/fake/setup'
-import type { BusType } from '../../../api/types'
+import { COACH_TYPES, saveFares, type CoachType, type FareCell, type FarePeriod, type SetupFare, type SetupRoute } from '../../../api/fake/setup'
 import { common } from '../../../i18n/common'
 import { useI18n } from '../../../i18n/I18nProvider'
 import { useStrings } from '../../../i18n/strings'
@@ -13,10 +12,12 @@ import {
   SetupErrorText,
   SetupSection,
   setupSharedStrings,
+  useCanEditSetup,
   useSetupMutation,
 } from '../../setup-shared'
+import { networkExtraStrings } from '../extraStrings'
 import { setupNetworkStrings } from '../strings'
-import { BUS_TYPES, asciiDigits, parseTaka, stopName, takaInput } from '../util'
+import { asciiDigits, parseTaka, stopName, takaInput } from '../util'
 
 
 const cellKey = (from: number, to: number) => `${from}-${to}`
@@ -34,26 +35,38 @@ function scaleFare(amountPoisha: number, percent: number, round10: boolean): num
 export function FareMatrix({
   route,
   busType,
+  period,
   fares,
   onDirtyChange,
 }: {
   route: SetupRoute
-  busType: BusType
-  /** all fares of the route (every coach type) */
+  busType: CoachType
+  /** the special period being edited, null = normal fares */
+  period: FarePeriod | null
+  /** all fares of the route (every coach type, normal and period) */
   fares: SetupFare[]
   onDirtyChange: (dirty: boolean) => void
 }) {
   const s = useStrings(setupNetworkStrings)
+  const x = useStrings(networkExtraStrings)
   const k = useStrings(setupSharedStrings)
   const c = useStrings(common)
   const f = useFormat()
   const { lang } = useI18n()
+  const canEdit = useCanEditSetup()
+  const periodId = period?.id ?? null
   const stops = route.stops
   const n = stops.length
 
   const original = useMemo(() => {
     const m = new Map<string, number>()
-    for (const x of fares) if (x.busType === busType) m.set(cellKey(x.fromSeq, x.toSeq), x.amountPoisha)
+    for (const x of fares) if (x.busType === busType && (x.periodId ?? null) === periodId) m.set(cellKey(x.fromSeq, x.toSeq), x.amountPoisha)
+    return m
+  }, [fares, busType, periodId])
+  /** normal fares of this coach type (greyed placeholder in a period matrix) */
+  const normal = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const x of fares) if (x.busType === busType && (x.periodId ?? null) === null) m.set(cellKey(x.fromSeq, x.toSeq), x.amountPoisha)
     return m
   }, [fares, busType])
 
@@ -66,7 +79,7 @@ export function FareMatrix({
   const [copyOpen, setCopyOpen] = useState(false)
   const inputs = useRef(new Map<string, HTMLInputElement>())
 
-  const save = useSetupMutation((cells: FareCell[]) => saveFares(route.id, busType, cells))
+  const save = useSetupMutation((cells: FareCell[]) => saveFares(route.id, busType, cells, periodId))
 
   // ---------- derived state ----------
   const segments: [number, number][] = []
@@ -76,6 +89,8 @@ export function FareMatrix({
     const v = parseTaka(draft[cellKey(i, j)] ?? '')
     return v !== null && Number.isNaN(v) ? null : v
   }
+  /** what a buyer pays: this table's fare, or (in a period) the normal fare when the cell is empty */
+  const eff = (i: number, j: number): number | null => value(i, j) ?? (period ? (normal.get(cellKey(i, j)) ?? null) : null)
   const invalid = new Set(segments.map(([i, j]) => cellKey(i, j)).filter((key) => Number.isNaN(parseTaka(draft[key] ?? ''))))
   const changed = new Set(
     segments
@@ -96,14 +111,14 @@ export function FareMatrix({
   const sanity = useMemo(() => {
     const out: { long: [number, number]; short: [number, number] }[] = []
     for (const [i, j] of segments) {
-      const fl = value(i, j)
+      const fl = eff(i, j)
       if (fl === null) continue
       let worst: [number, number] | null = null
       let worstFare = fl
       for (let a = i; a < j; a++)
         for (let b = a + 1; b <= j; b++) {
           if (a === i && b === j) continue
-          const fs = value(a, b)
+          const fs = eff(a, b)
           if (fs !== null && fs > worstFare) {
             worst = [a, b]
             worstFare = fs
@@ -169,6 +184,15 @@ export function FareMatrix({
     }
   }
 
+  const copySources: CopySource[] = [
+    ...(period ? [{ value: 'normal', label: x.normalSource(k[`busType_${busType}`]), fares: fares.filter((y) => y.busType === busType && (y.periodId ?? null) === null), percent: 30 }] : []),
+    ...COACH_TYPES.filter((t) => t !== busType).flatMap((t) => {
+      const list = fares.filter((y) => y.busType === t && (y.periodId ?? null) === periodId)
+      const rank = COACH_TYPES.indexOf(busType) - COACH_TYPES.indexOf(t)
+      return [{ value: t, label: period ? x.periodSource(k[`busType_${t}`], lang === 'bn' ? period.nameBn : period.name) : k[`busType_${t}`], fares: list, percent: rank > 0 ? 40 : -30 }]
+    }),
+  ]
+
   const applyCopy = (src: SetupFare[], percent: number, round10: boolean) => {
     const d: Record<string, string> = {}
     for (const x of src) {
@@ -181,17 +205,20 @@ export function FareMatrix({
 
   const label = (seq: number) => stopName(stops[seq - 1], lang)
   const segLabel = ([a, b]: [number, number]) => `${label(a)} → ${label(b)}`
-  const taka = (i: number, j: number) => f.taka(value(i, j) ?? 0)
+  const taka = (i: number, j: number) => f.taka(eff(i, j) ?? 0)
 
   return (
     <SetupSection
-      title={`${s.matrixTitle} · ${k[`busType_${busType}`]}`}
+      title={`${s.matrixTitle} · ${k[`busType_${busType}`]} · ${period ? (lang === 'bn' ? period.nameBn : period.name) : x.normalFares}`}
       actions={
-        <Button variant="secondary" size="sm" onClick={() => setCopyOpen(true)}>
-          ⧉ {s.copyFrom}
-        </Button>
+        canEdit ? (
+          <Button variant="secondary" size="sm" onClick={() => setCopyOpen(true)}>
+            ⧉ {period ? x.pctOfNormal : s.copyFrom}
+          </Button>
+        ) : undefined
       }
     >
+      {period && <p className="mb-2 rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">{x.periodNote}</p>}
       <p className="text-sm text-slate-600">{s.matrixHint}</p>
       <p className="mb-3 text-xs text-slate-500">⌨ {s.keyboardHint}</p>
       {!route.active && (
@@ -239,13 +266,14 @@ export function FareMatrix({
                         }}
                         inputMode="decimal"
                         aria-label={segLabel([i, j])}
-                        title={isInvalid ? s.errFare : isOdd ? s.sanityCell : segLabel([i, j])}
+                        title={isInvalid ? s.errFare : isOdd ? s.sanityCell : period && normal.has(key) && !draft[key] ? `${segLabel([i, j])} — ${x.usesNormal}` : segLabel([i, j])}
                         value={draft[key] ?? ''}
-                        placeholder={s.notSold}
+                        disabled={!canEdit}
+                        placeholder={period && normal.has(key) ? takaInput(normal.get(key)!) : s.notSold}
                         onChange={(e) => setCell(key, e.target.value)}
                         onKeyDown={(e) => onKey(e, i, j)}
                         onFocus={(e) => e.currentTarget.select()}
-                        className={`w-full min-w-24 rounded border px-2 py-1.5 text-right tabular-nums placeholder:text-xs placeholder:italic placeholder:text-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+                        className={`w-full min-w-24 rounded border px-2 py-1.5 text-right tabular-nums ${period ? 'placeholder:text-slate-400' : 'placeholder:text-xs placeholder:italic placeholder:text-slate-300'} focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
                           isInvalid
                             ? 'border-red-500 bg-red-50'
                             : isChanged
@@ -280,13 +308,18 @@ export function FareMatrix({
         </div>
       )}
 
+      <p className="mt-3 rounded bg-sky-50 px-3 py-2 text-sm text-sky-900">ℹ {x.soldKeepNote}</p>
       <div className="sticky bottom-0 mt-4 flex flex-wrap items-center gap-3 border-t border-slate-100 bg-white pt-3">
-        <Button onClick={doSave} disabled={!dirty || invalid.size > 0 || save.isPending}>
-          {save.isPending ? k.saving : s.saveFares}
-        </Button>
-        <Button variant="secondary" onClick={discard} disabled={!dirty || save.isPending}>
-          {s.discardFares}
-        </Button>
+        {canEdit && (
+          <>
+            <Button onClick={doSave} disabled={!dirty || invalid.size > 0 || save.isPending}>
+              {save.isPending ? k.saving : s.saveFares}
+            </Button>
+            <Button variant="secondary" onClick={discard} disabled={!dirty || save.isPending}>
+              {s.discardFares}
+            </Button>
+          </>
+        )}
         <span className="text-sm text-slate-600">{s.priced(f.num(pricedCount), f.num(segments.length))}</span>
         {dirty && <span className="text-sm text-amber-700">● {s.changedCount(f.num(changed.size))}</span>}
         {invalid.size > 0 && <span className="text-sm text-red-700">{s.invalidCells(f.num(invalid.size))}</span>}
@@ -296,8 +329,7 @@ export function FareMatrix({
 
       {copyOpen && (
         <CopyDialog
-          current={busType}
-          fares={fares}
+          sources={copySources}
           route={route}
           onApply={applyCopy}
           onClose={() => setCopyOpen(false)}
@@ -308,32 +340,37 @@ export function FareMatrix({
   )
 }
 
-/** "Copy from another coach type with +x%". Fills the draft only; the user still saves. */
+interface CopySource {
+  value: string
+  label: string
+  fares: SetupFare[]
+  /** suggested +x% */
+  percent: number
+}
+
+/** "Copy from another table +x%" (another coach type, or the normal fares when editing a period). Fills the draft only; the user still saves. */
 function CopyDialog({
-  current,
-  fares,
+  sources,
   route,
   onApply,
   onClose,
   closeLabel,
 }: {
-  current: BusType
-  fares: SetupFare[]
+  sources: CopySource[]
   route: SetupRoute
   onApply: (src: SetupFare[], percent: number, round10: boolean) => void
   onClose: () => void
   closeLabel: string
 }) {
   const s = useStrings(setupNetworkStrings)
-  const k = useStrings(setupSharedStrings)
   const f = useFormat()
   const { lang } = useI18n()
-  const others = BUS_TYPES.filter((t) => t !== current)
-  const [source, setSource] = useState<BusType>(others[0])
-  const [percent, setPercent] = useState<number | null>(current === 'AC' ? 40 : -30)
+  const [source, setSource] = useState(sources[0].value)
+  const [percent, setPercent] = useState<number | null>(sources[0].percent)
   const [round10, setRound10] = useState(true)
 
-  const src = fares.filter((x) => x.busType === source)
+  const cur = sources.find((x) => x.value === source) ?? sources[0]
+  const src = cur.fares
   const sample = src.find((x) => x.fromSeq === 1 && x.toSeq === route.stops.length) ?? src[0]
   const p = percent ?? 0
   const convert = (amount: number) => scaleFare(amount, p, round10)
@@ -357,8 +394,12 @@ function CopyDialog({
         <SelectField
           label={s.copySource}
           value={source}
-          onChange={setSource}
-          options={others.map((t) => ({ value: t, label: k[`busType_${t}`] }))}
+          onChange={(v) => {
+            setSource(v)
+            const next = sources.find((x) => x.value === v)
+            if (next) setPercent(next.percent)
+          }}
+          options={sources.map((x) => ({ value: x.value, label: x.label }))}
         />
         <NumberField label={s.copyPercent} hint={s.copyPercentHint} value={percent} onChange={setPercent} step={5} suffix="%" />
         <label className="flex items-center gap-2 text-sm text-slate-700">
