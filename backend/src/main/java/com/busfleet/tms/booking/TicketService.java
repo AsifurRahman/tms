@@ -89,6 +89,9 @@ public class TicketService {
 			seg = new Segment(held.fromSeq(), held.toSeq());
 			List<RouteStop> stops = masterData.stops(trip.routeId());
 			seats.requireSalesOpen(trip, stops, seg, now);
+			// Same per-seat lock as allocate (taken after the counter lock, as there), so HELD -> SOLD
+			// cannot cross exclusion-constraint waits with an overlapping insert on this seat.
+			allocations.lockSeat(held.tripId(), held.seatNo());
 			if (!allocations.markHeldAsSold(held.id(), user.userId(), now)) {
 				throw new ApiException(ErrorCode.HOLD_NOT_ACTIVE, "Hold is no longer active");
 			}
