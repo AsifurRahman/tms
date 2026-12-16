@@ -1,6 +1,15 @@
 # MVP Demo Slice: Design
 
-Date: 2026-12-16. Status: draft for approval.
+Date: 2026-12-16. Status: approved; revision 2 (counter client changed to a React web app,
+see "Revision 2" below) draft for approval.
+
+> **Revision 2 (2026-12-16).** The backend core (build steps 1-3 and the cash closing
+> backend) is built and merged. The user changed the counter client: counter staff use a
+> **web app on a PC at each counter, printing to a USB thermal printer through the
+> browser's print dialog** **(user)**, built as a **separate React app** **(user)**. The
+> native Android app moves to later. This overrides the context file's "no PWA" rule for
+> this slice on purpose **(user)**. Sections below are updated; where old text mentions
+> Android, Bluetooth or a bitmap ticket, the Revision 2 text wins.
 Source context: `bus-fleet-ticketing-context.md` (rev 2). Where this document is silent,
 that file's constraints (section 6) and domain model (section 7) apply.
 
@@ -22,11 +31,11 @@ worth more than many half-built screens.
 
 The demo script that must work end to end:
 
-1. A counterman logs into the Android app on a low-end phone, picks today's trip, picks a
+1. A counterman logs into the counter web app on the counter PC, picks today's trip, picks a
    boarding and dropping stop, sees the seat map for that segment.
-2. Holds a seat, enters passenger name and phone, sells it. A 58mm thermal ticket prints in
-   Bangla. The passenger gets a Bangla SMS.
-3. A second counter (second phone) tries the same seat on an overlapping segment and is
+2. Holds a seat, enters passenger name and phone, sells it. An 80mm thermal ticket prints in
+   Bangla on the USB printer. The passenger gets a Bangla SMS.
+3. A second counter (second PC or browser) tries the same seat on an overlapping segment and is
    refused; a non-overlapping segment on the same seat succeeds.
 4. The counterman cancels a ticket; the refund amount follows the tenant's cancellation
    policy and is recorded as its own record.
@@ -73,6 +82,13 @@ The demo fails even if it "works" when:
    the context file rules out a PWA) and indistinguishable from competitors.
 3. Backend plus owner dashboard only, counter sales simulated. Leaves the hardest part
    unproven and gives counter staff nothing to try.
+
+**Counter client, Revision 2** (user changed the decision above)
+1. Server-rendered counter pages inside the Spring Boot app (Thymeleaf + htmx), shared with
+   the owner dashboard. One codebase, but less interactive.
+2. **Separate React app in `web/`** calling the existing JSON API. **Chosen (user).** Richer
+   interaction for the counter screen; a second language and build; login tokens live in
+   the browser.
 
 **Repository and owner dashboard**
 1. One repository: `backend/` (Spring Boot, also serves the owner dashboard as
@@ -163,16 +179,73 @@ statuses HELD, SOLD, CANCELLED, EXPIRED, exclusion constraint with btree_gist on
   selling counter; totals by counter and number of empty seat-segments; signature line for
   the supervisor; print timestamp.
 
+### Web app (Revision 2)
+```
+TMS/
+  backend/   Spring Boot: REST API only
+  web/       React web app: counter screens and (Plan 3) owner dashboard
+  android/   later
+```
+- React + TypeScript, built with Vite; npm. Node 26 is installed on the dev PC.
+- Routing: React Router. Server data: TanStack Query (the seat map polls every 5 seconds
+  while open and refetches after every action). Forms are plain controlled inputs.
+- Styling: Tailwind CSS. Desktop-first for counter screens (a PC with keyboard and mouse);
+  the owner dashboard pages later are phone-first.
+- Bangla first, English toggle: a small typed dictionary per language, no i18n library.
+  Bangla font: Noto Sans Bengali, bundled with the app (works offline on the counter PC and
+  prints correctly). Dates and times shown in Asia/Dhaka; money shown in taka from poisha.
+- **One app for every role.** After login the app shows the screens for the user's role:
+  counterman gets the counter screens; owner and manager get the dashboard (Plan 3). So the
+  owner dashboard is also React now, not Thymeleaf (my call: one frontend, not two).
+- Counter screens (Plan 2): login; today's trips at my counter; pick boarding and dropping
+  stop; seat map for that segment (free / held by me / held / sold); hold a seat; passenger
+  name and phone; sell; ticket print page opens. Also: find ticket by number, reprint,
+  cancel with refund shown before confirming, departure sheet, cash position and close
+  shift. Keyboard friendly: the passenger form and sell need no mouse.
+- Errors from the API (`{code, message}`) are shown as clear messages in the current
+  language, mapped by `code` (e.g. SEAT_TAKEN refreshes the seat map and says so).
+- **Auth:** uses the existing JWT login. The access token is kept in memory; the refresh
+  token in `localStorage` so a page reload keeps the counterman logged in. When a request
+  gets 401, the app refreshes once and retries; if that fails it returns to login.
+  (My call, MVP trade-off: a script injected into the page could read the refresh token.
+  Moving it to an httpOnly cookie is a later hardening step.)
+- **Small backend additions for the web app** (part of Plan 2, same rules as Plan 1): a
+  refund quote endpoint so the cancel screen shows the refund before confirming; a "who am
+  I" endpoint (user, role, counter, operator name) for page reloads; and whatever the ticket
+  print view needs that the ticket response lacks (operator name, bus, stop names and
+  departure time). Exact shapes are left to the plan.
+- **Dev:** Vite dev server on port 5173 with a proxy for `/api` to `localhost:8080`, so no
+  CORS setup is needed. **Hosting later:** the built files are served by the reverse proxy
+  on the demo VM next to the API, same origin.
+
+### Printing (Revision 2)
+- The counter PC has a USB thermal receipt printer installed with its Windows driver
+  **(user)**. Printing uses the browser's normal print dialog **(user)**.
+- After a sale (and on reprint) the app opens a print view of the ticket sized for an 80mm
+  roll (`@page` size 80mm, CSS for print) and calls `window.print()`. Bangla is ordinary
+  text in the bundled font, so the printer needs no Bangla font. 58mm is a CSS variant to
+  add when a printer needs it. (80mm is my call: the common width for PC receipt printers.)
+- The departure sheet prints on A4 from its own print view (a laser printer or "print to
+  PDF"); a roll version can come later.
+- Optional for the demo PC: starting Chrome with `--kiosk-printing` skips the dialog. This
+  is a setup note in the README, not something the app depends on.
+- No printer is on hand yet: layout is checked with the browser's print preview and
+  "Save as PDF" at 80mm width; checking on a real printer is a final manual step.
+
 ### Identity and auth
 - Users belong to one tenant, one role: owner, manager, counterman, supervisor (agent role
   exists in the enum, unused).
 - Login by phone number and password.
 - Android app: token-based (short-lived access token plus refresh token).
-- Owner dashboard: session cookie login in the browser.
+- Owner dashboard: session cookie login in the browser. **Revision 2:** replaced: the
+  React web app uses the same token login for every role.
 - Counterman users are bound to one counter.
 
 ### Owner dashboard
-- Server-rendered pages (Thymeleaf) with htmx; live updates through Server-Sent Events
+- **Revision 2:** built as pages of the React web app (Plan 3), not Thymeleaf; live updates
+  still through Server-Sent Events, read with a fetch-based SSE client so the access token
+  can go in the Authorization header.
+- (Original:) Server-rendered pages (Thymeleaf) with htmx; live updates through Server-Sent Events
   pushed when a sale, cancel or closing happens. Phone-first layout, no charts library
   needed for this slice: numbers and simple bars.
 - Shows for today: total sales (count, taka), sales by counter, occupancy by trip, cash
@@ -181,6 +254,7 @@ statuses HELD, SOLD, CANCELLED, EXPIRED, exclusion constraint with btree_gist on
 - Read-only.
 
 ### Android counter app
+**Revision 2: moved to after the web app.** Kept below for when it is built.
 - Kotlin, Jetpack Compose, minSdk 24, tested on a low-end phone (2-3 GB RAM).
 - Screens: login, trip list (today), segment pick, seat map, passenger form and sell,
   ticket reprint, cancel, departure sheet, cash closing.
@@ -189,7 +263,7 @@ statuses HELD, SOLD, CANCELLED, EXPIRED, exclusion constraint with btree_gist on
 - Online only in this slice. Network errors show a clear message; no local queue.
 - Ships as a sideloaded APK for the demo.
 
-### Printing
+### Printing (original, for the later Android app)
 - 58mm Bluetooth Classic (SPP) printers speaking ESC/POS.
 - **Tickets and departure sheets are rendered to a bitmap on the phone (with a bundled
   Bangla font) and sent as an ESC/POS raster image**, because cheap printers have no Bangla
@@ -247,7 +321,12 @@ slice.
   hold expiry, RLS isolation and the audit grants.
 - Concurrency test: N parallel sell requests on one seat and overlapping segment; exactly
   one SOLD.
-- Android: unit tests for ticket bitmap layout logic and API error mapping; printing is
+- Web app (Revision 2): Vitest + React Testing Library for components and logic (error
+  mapping, money and time formatting, seat-map states, auth refresh-and-retry), with the
+  API mocked by Mock Service Worker. Playwright end-to-end tests run the main demo script
+  (login, sell, ticket print view, cancel, cash close) against the real backend with demo
+  data reset first. Printing is checked by hand on a real printer.
+- (Original:) Android: unit tests for ticket bitmap layout logic and API error mapping; printing is
   verified by hand on a real printer.
 
 ## 8. Constraints and build order
@@ -262,6 +341,11 @@ slice.
   6. Owner dashboard with live updates and the fake SMS list.
   7. Cash closing (backend, app screen, dashboard).
   8. Bluetooth printing verified on a real printer (when bought).
+- **Revision 2 build order:** steps 1-3 and the cash closing backend are done (Plan 1).
+  Next: Plan 2, the counter web app (login, trips, seat map, sell, ticket print, cancel,
+  departure sheet, cash close). Then Plan 3, the owner dashboard in the same web app with
+  live updates (SSE endpoint added to the backend) and the fake SMS list. Then printing
+  checked on a real USB printer. The Android app comes after the demo works.
 - No paid accounts or hardware are assumed.
 
 ## 9. Left to the builder
