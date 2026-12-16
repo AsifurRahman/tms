@@ -72,3 +72,11 @@ Logins (password `demo1234`): owner `01700000001`, manager `01700000002`, counte
 ## Open questions for the user
 
 - (to fill)
+
+## Feature notes
+
+Each feature agent wrote its screens, fakes, backend gaps and open questions here:
+- [Selling](src/features/selling/NOTES.md)
+- [Tickets](src/features/tickets/NOTES.md)
+- [Cash](src/features/cash/NOTES.md)
+- [Dashboard](src/features/dashboard/NOTES.md)
